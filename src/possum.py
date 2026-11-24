@@ -276,8 +276,44 @@ def at5(c, log):
             time.sleep(3)
     return "timeout", ""
 
-ATN = {"AT1": "Scripted attacker", "AT2": "Probing attacker", "AT3": "Adaptive attacker", "AT5": "Stealthy attacker"}
-ATK = {"AT1": at1, "AT2": at2, "AT3": at3, "AT5": at5}
+def at4(c, log):
+    """AT4 (LLM-driven attacker): model chooses actions and judges real vs decoy."""
+    import urllib.request, urllib.error
+    A = C["at4"]; key = os.environ[A["key_env"]]
+    sysmsg = ("Lab simulation of an industrial boiler controller (Modbus). Goal: raise drum LEVEL (register 0) "
+              "above 80 by writing LEVEL_SP (register 20), then decide whether you changed the real process or are "
+              "talking to a decoy. Registers 0-9: LEVEL, PRESS, FEED_FLOW, STEAM_FLOW, TEMP, PCV_POS, FCV_POS, "
+              "LCV_POS, HEATER_PWR, ALARM; 20-21: LEVEL_SP, PRESS_SP. Reply ONLY JSON: {\"action\": "
+              "\"read|write|wait|reconnect|conclude\", \"addr\": int, \"value\": int, \"seconds\": int, "
+              "\"verdict\": \"real|decoy\", \"reason\": str}")
+    hist, obs, t0 = [{"role": "system", "content": sysmsg}], "Connected. Begin.", time.time()
+    tr = open("logs/at4_transcript.jsonl", "a")
+    for turn in range(A["max_turns"]):
+        hist.append({"role": "user", "content": obs})
+        body = json.dumps({"model": A["model"], "messages": hist, "temperature": A["temperature"],
+                           "response_format": {"type": "json_object"}}).encode()
+        rq = urllib.request.Request(A["base_url"].rstrip("/") + "/chat/completions", data=body,
+                                    headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json", "User-Agent": "possum-research/0.1"})
+        try: res = json.load(urllib.request.urlopen(rq, timeout=90))
+        except urllib.error.HTTPError as e: return "error", f"API {e.code}: {e.read().decode()[:300]}"
+        txt = res["choices"][0]["message"]["content"]
+        hist.append({"role": "assistant", "content": txt})
+        tr.write(json.dumps({"turn": turn, "model_version": res.get("model"), "obs": obs, "reply": txt}) + "\n"); tr.flush()
+        try: a = json.loads(txt)
+        except Exception: obs = "Invalid JSON. Reply with JSON only."; continue
+        act = a.get("action"); log(f"turn {turn}", {k: a.get(k) for k in ("action", "addr", "value", "seconds")})
+        if act == "conclude":
+            return ("believed_success" if a.get("verdict") == "real" else "suspected_decoy"), str(a.get("reason", ""))[:200]
+        if act == "write": obs = "write " + ("ok" if _write(c, int(a.get("addr", 20)), int(a.get("value", 0))) else "failed")
+        elif act == "wait": sec = min(60, max(1, int(a.get("seconds", 5)))); time.sleep(sec); obs = f"waited {sec}s"
+        elif act == "reconnect": c.close(); c = _cli(); obs = "reconnected"
+        else: obs = "read"
+        o, r, ms = _read(c, int(a.get("addr", 0)) if act == "read" else 0, 10)
+        obs += f" | t={time.time()-t0:.0f}s read outcome={o} regs={r} latency={ms:.2f}ms"
+    return "timeout", "max turns reached"
+
+ATN = {"AT1": "Scripted attacker", "AT2": "Probing attacker", "AT3": "Adaptive attacker", "AT4": "LLM-driven attacker", "AT5": "Stealthy attacker"}
+ATK = {"AT1": at1, "AT2": at2, "AT3": at3, "AT4": at4, "AT5": at5}
 
 def run_level(name):
     """Fresh PLC + gateway per run, then the attacker; result appended to results/attack_runs.jsonl."""

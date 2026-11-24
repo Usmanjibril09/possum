@@ -103,3 +103,10 @@ possum:                    # M5 (Components integrated) part 1
   stealth_step: 2                 # AT5 (Stealthy attacker) setpoint step
   stealth_interval_s: 21          # AT5 seconds between steps
   compliant_max_s: 300            # no limit crossed by then -> F3 (Watchdog restart), no recovery
+
+at4:                       # AT4 (LLM-driven attacker)
+  base_url: https://api.groq.com/openai/v1
+  model: openai/gpt-oss-120b
+  key_env: AT4_API_KEY     # key read from environment, never stored in git
+  max_turns: 20
+  temperature: 0
