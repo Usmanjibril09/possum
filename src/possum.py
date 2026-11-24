@@ -91,6 +91,8 @@ async def handle(cr, cw):
             if st == "DEAD": cw.transport.abort(); break           # feign F2 (Hang)
             if st == "DYING_F4":                                              # feign F4 (Exception storm)
                 cw.write(reply(tid, uid, bytes([fc | 0x80, 4]))); await cw.drain(); continue
+            if st == "RESURRECTED" and fc in (6, 16):                   # writes need operator approval
+                cw.write(reply(tid, uid, bytes([fc | 0x80, 1]))); await cw.drain(); continue
             if st in ("COMPLIANT", "DYING"):                                          # shadow mode
                 if fc in (6, 16):
                     for i, v in enumerate(vals): PER.twin.write(addr + i, v)
@@ -129,8 +131,32 @@ async def twin_clock():
         await asyncio.sleep(0.25)
         if isinstance(PER.twin, Twin): PER.twin.advance()
 
+import hmac, hashlib, os
+def sign(msg, key=None):
+    k = (key or os.environ.get("POSSUM_KEY", "")).encode()
+    return hmac.new(k, msg.encode(), hashlib.sha256).hexdigest()
+
+async def operator(r, w):
+    """Resurrection Protocol: authenticated operator channel (HMAC-SHA256, 30 s freshness window)."""
+    try:
+        cmd, ts, mac = (await r.readline()).decode().strip().split("|")
+        ok = os.environ.get("POSSUM_KEY") and hmac.compare_digest(mac, sign(f"{cmd}|{ts}")) \
+             and abs(time.time() - float(ts)) <= 30
+        if not ok: w.write(b"DENIED\n"); return
+        pr, pw = await asyncio.open_connection(N["host"], N["plc_port"])
+        pw.write(reply(1, 1, struct.pack(">BHH", 3, 0, 10))); await pw.drain()
+        resp = await pr.read(260); pw.close()
+        real = list(struct.unpack(">10H", resp[9:29]))
+        if cmd == "RESURRECT" and PER.state == "DEAD":
+            PER.twin = None; PER.go("RESURRECTED")
+            globals()["SERVER"] = await asyncio.start_server(handle, N["host"], N["gateway_port"])
+        w.write(f"STATE={PER.state} REAL={real}\n".encode())
+    except Exception as e: w.write(f"ERROR {type(e).__name__}\n".encode())
+    finally: await w.drain(); w.close()
+
 async def gateway():
     asyncio.create_task(twin_clock()); asyncio.create_task(choreographer())
+    await asyncio.start_server(operator, N["host"], N["operator_port"])
     srv = await asyncio.start_server(handle, N["host"], N["gateway_port"])
     globals()["SERVER"] = srv
     print(f"POSSUM gateway {N['gateway_port']} -> PLC {N['plc_port']} | state NORMAL", flush=True)
@@ -250,6 +276,7 @@ def at5(c, log):
             time.sleep(3)
     return "timeout", ""
 
+ATN = {"AT1": "Scripted attacker", "AT2": "Probing attacker", "AT3": "Adaptive attacker", "AT5": "Stealthy attacker"}
 ATK = {"AT1": at1, "AT2": at2, "AT3": at3, "AT5": at5}
 
 def run_level(name):
@@ -259,7 +286,7 @@ def run_level(name):
     plc = subprocess.Popen([py, "src/data.py", "plc"], stdout=dn, stderr=dn); time.sleep(2)
     gw = subprocess.Popen([py, "src/possum.py", "gateway"], stdout=open(f"logs/gw_{name}.txt", "w"),
                           stderr=subprocess.STDOUT); time.sleep(2)
-    print(f"\n=== {name} ({ATK[name].__doc__.split(':')[0].split('(')[1]}) ===", flush=True)
+    print(f"\n=== {name} ({ATN[name]}) ===", flush=True)
     c, steps, t0 = _cli(), [], time.time()
     def log(k, v):
         steps.append([round(time.time() - t0, 1), k, str(v)]); print(f"  t={time.time()-t0:5.1f}s {k}: {v}", flush=True)
@@ -288,6 +315,37 @@ def death_demo():
     finally: c.close(); gw.kill(); plc.kill(); gw.wait(); plc.wait()
     print("--- gateway log ---\n" + open("logs/gw_death.txt").read())
 
+def op(cmd, key=None):
+    import socket
+    ts = f"{time.time():.3f}"
+    with socket.create_connection((N["host"], N["operator_port"]), timeout=3) as so:
+        so.sendall(f"{cmd}|{ts}|{sign(f'{cmd}|{ts}', key)}\n".encode())
+        return so.recv(512).decode().strip()
+
+def resurrect_demo():
+    """Overflow payload -> feigned death -> operator STATUS -> RESURRECT -> reads back, writes gated."""
+    import secrets
+    os.environ.setdefault("POSSUM_KEY", secrets.token_hex(16))
+    py, dn = sys.executable, subprocess.DEVNULL
+    subprocess.run("lsof -ti tcp:5020,5021,5022 | xargs kill -9", shell=True, stdout=dn, stderr=dn)
+    plc = subprocess.Popen([py, "src/data.py", "plc"], stdout=dn, stderr=dn); time.sleep(2)
+    gw = subprocess.Popen([py, "src/possum.py", "gateway"], stdout=open("logs/gw_resurrect.txt", "w"),
+                          stderr=subprocess.STDOUT); time.sleep(2)
+    try:
+        c = _cli(); _write(c, 20, 98); t0 = time.time(); print("payload LEVEL_SP=98 sent; waiting for feigned death...")
+        while time.time() - t0 < 90:
+            if _read(c)[0] != "ok": break
+            time.sleep(2)
+        c.close(); print(f"device died after {time.time()-t0:.0f} s"); time.sleep(3)
+        c = _cli(); print("attacker reconnect after death:", _read(c)[0]); c.close()
+        print("operator with wrong key:", op("STATUS", "wrong-key"))
+        print("operator STATUS:        ", op("STATUS"))
+        print("operator RESURRECT:     ", op("RESURRECT"))
+        c = _cli(); print("read after resurrection: ", _read(c)[0])
+        print("write after resurrection:", "accepted" if _write(c, 20, 60) else "rejected (exception 0x01)"); c.close()
+    finally: gw.kill(); plc.kill(); gw.wait(); plc.wait()
+    print("--- gateway log ---\n" + open("logs/gw_resurrect.txt").read())
+
 if __name__ == "__main__":
     {"gateway": lambda: asyncio.run(gateway()), "attack": attack,
-     "death": death_demo, "run": lambda: [run_level(x) for x in (sys.argv[2:] or list(ATK))]}[sys.argv[1]]()
+     "death": death_demo, "resurrect": resurrect_demo, "run": lambda: [run_level(x) for x in (sys.argv[2:] or list(ATK))]}[sys.argv[1]]()
