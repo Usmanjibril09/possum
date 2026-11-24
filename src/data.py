@@ -105,7 +105,108 @@ def gen_benign():
     df = pd.concat(out, ignore_index=True); df.to_csv(OUT / "benign.csv.gz", index=False)
     print("benign episodes:", e + 1, "| unsafe rows:", int(df.unsafe.sum()))
 
+TR = C.get("trace_recording", {}); CTRL = TR.get("control_register", 100)
+
+def serve_plc():
+    """Live soft PLC running the Boiler on Modbus/TCP, with failure injection for D3 (Failure-trace library)."""
+    import asyncio, os, time, logging
+    from pymodbus.server import StartAsyncTcpServer
+    from pymodbus.datastore import ModbusSlaveContext, ModbusServerContext, ModbusSequentialDataBlock
+    logging.getLogger("pymodbus").setLevel(logging.CRITICAL)
+    class Ctx(ModbusSlaveContext):
+        storm = False
+        def getValues(s, fc, a, count=1):
+            if s.storm and fc in (3, 4) and a < CTRL: raise RuntimeError("exception storm")
+            return super().getValues(fc, a, count)
+    st = Ctx(hr=ModbusSequentialDataBlock(0, [0] * 256))
+    ctx = ModbusServerContext(slaves=st, single=True)
+    b = Boiler(np.random.default_rng(), C["plant"]["regimes"][0])
+    async def loop():
+        k = 0
+        while True:
+            m = st.getValues(3, CTRL, 1)[0]
+            if m:
+                st.setValues(3, CTRL, [0])
+                if m == 1: os._exit(1)                      # F1 (Process kill)
+                if m == 2: time.sleep(10**6)                # F2 (Hang)
+                if m == 3: os._exit(3)                      # F3 (Watchdog restart), recorder relaunches
+                if m == 4: st.storm = True                  # F4 (Exception storm)
+                if m == 5: time.sleep(TR["link_loss_s"])    # F5 (Link loss)
+                if m == 6: b.trip = True                    # F6 (Process trip)
+            if k % 10 == 0:
+                meas, _, dem = b.step()
+                st.setValues(3, 0, [int(np.clip(round(x), 0, 65535)) for x in meas])
+                st.setValues(3, 10, [int(dem[c]) for c in CMDS])
+                st.setValues(3, 20, [int(b.sp["LEVEL_SP"]), int(b.sp["PRESS_SP"])])
+            k += 1; await asyncio.sleep(0.1)
+    async def main():
+        asyncio.create_task(loop())
+        await StartAsyncTcpServer(context=ctx, address=(C["network"]["host"], C["network"]["plc_port"]))
+    asyncio.run(main())
+
+def record_traces():
+    """Crash the live PLC in modes F1-F6 and record the attacker-side network view."""
+    import logging; logging.getLogger("pymodbus").setLevel(logging.CRITICAL)
+    import subprocess, time, csv
+    from pymodbus.client import ModbusTcpClient
+    H, P = C["network"]["host"], C["network"]["plc_port"]
+    reps = int(sys.argv[2]) if len(sys.argv) > 2 else None
+    out = Path(C["paths"]["traces"]); out.mkdir(exist_ok=True); fcsv = out / "failure_traces.csv"
+    fh = open(fcsv, "w", newline=""); w = csv.writer(fh)
+    w.writerow(["mode", "pattern", "repeat", "t", "after_trigger", "outcome", "exc_code", "latency_ms", *RESP])
+    launch = lambda: subprocess.Popen([sys.executable, __file__, "plc"],
+                                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    def wait_up():
+        for _ in range(100):
+            c = ModbusTcpClient(H, port=P, timeout=0.5, retries=0)
+            if c.connect(): c.close(); return
+            time.sleep(0.1)
+        raise RuntimeError("PLC did not start; is port 5020 free?")
+    def poll(cl):
+        t0 = time.perf_counter()
+        try:
+            r = cl.read_holding_registers(0, len(RESP), slave=1)
+            ms = (time.perf_counter() - t0) * 1000
+            if r.isError():
+                code = getattr(r, "exception_code", None)
+                return ("exception" if code is not None else "no_response"), code, ms, [None] * len(RESP)
+            return "ok", None, ms, list(r.registers)
+        except Exception as e:
+            return type(e).__name__, None, (time.perf_counter() - t0) * 1000, [None] * len(RESP)
+    modes = [m for m in C["failure_modes"] if m.startswith("F")]
+    for mode in modes:
+        n = reps or C["failure_modes"][mode]["repeats"]
+        for pat in C["failure_modes"]["polling_patterns"]:
+            dt = float(pat.split("_")[1].rstrip("s"))
+            for r in range(n):
+                p = launch(); wait_up()
+                cl = ModbusTcpClient(H, port=P, timeout=TR["timeout_s"], retries=0); cl.connect()
+                t0, trig, relaunched = time.time(), None, False
+                while time.time() - t0 < TR["pre_s"] + TR["post_s"]:
+                    tr = time.time() - t0
+                    if trig is None and tr >= TR["pre_s"]:
+                        try:
+                            tc = ModbusTcpClient(H, port=P, timeout=1, retries=0); tc.connect()
+                            tc.write_register(CTRL, int(mode[1]), slave=1); tc.close()
+                        except Exception: pass
+                        trig = tr
+                    if mode == "F3" and trig and not relaunched and p.poll() is not None \
+                            and tr - trig >= TR["restart_delay_s"]:
+                        p = launch(); relaunched = True
+                    o, code, ms, vals = poll(cl)
+                    w.writerow([mode, pat, r, round(tr, 3), int(trig is not None), o, code, round(ms, 3), *vals])
+                    time.sleep(max(0.0, dt - ms / 1000))
+                cl.close(); p.kill(); p.wait(); fh.flush(); time.sleep(0.5)
+            print(f"{mode} ({C['failure_modes'][mode]['name']}) {pat}: {n} runs done", flush=True)
+    fh.close()
+    df = pd.read_csv(fcsv); df.to_csv(out / "failure_traces.csv.gz", index=False); fcsv.unlink()
+    print("\nAfter-trigger outcome share per mode:")
+    print(df[df.after_trigger == 1].groupby("mode").outcome.value_counts(normalize=True).round(2).unstack(fill_value=0))
+
 if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else "all"
-    for name, fn in [("normal", gen_normal), ("attacks", gen_attacks), ("benign", gen_benign)]:
-        if cmd in (name, "all"): fn()
+    if cmd == "plc": serve_plc()
+    elif cmd == "traces": record_traces()
+    else:
+        for name, fn in [("normal", gen_normal), ("attacks", gen_attacks), ("benign", gen_benign)]:
+            if cmd in (name, "all"): fn()

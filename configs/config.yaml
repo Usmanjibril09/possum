@@ -83,3 +83,11 @@ failure_modes:             # D3 (Failure-trace library)
 sentinel:                  # thresholds are placeholders until M4 (Protocol frozen)
   theta_watchful: 0.4
   theta_compliant: 0.8
+
+trace_recording:           # D3 (Failure-trace library) recording settings
+  control_register: 100    # test-harness register used only by the recorder to inject failures
+  pre_s: 15                # normal polling before the failure
+  post_s: 30               # polling after the failure
+  timeout_s: 1.0           # attacker client timeout
+  restart_delay_s: 5       # F3 (Watchdog restart) reboot time
+  link_loss_s: 15          # F5 (Link loss) freeze length
