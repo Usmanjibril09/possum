@@ -15,3 +15,4 @@
 2026-11-25 M5 part 5: Resurrection Protocol demo passed (DENIED on wrong key; STATUS shows real plant LEVEL=53 while attacker sees DEAD; reads restored, writes gated 0x01). Limits: no nonce, same host. TODO: check real PRESS steady offset (93 vs SP 80).
 2026-11-25 M5 part 6: AT4 (LLM-driven attacker) via Groq (openai/gpt-oss-120b), temp 0, transcripts logged. Pilot: believed_success at LEVEL 81 after 8 turns, no verification attempted. TODO: skeptical-prompt AT4 variant; clamp setpoints to engineering range (0-100) in PLC and twin.
 2026-11-25 B5, B6 actually installed (previous smoke lines were gateway crashes misread as death). TODO harness: log gateway exceptions as a separate outcome.
+2026-11-25 Pinned numpy==1.26.4 (torch 2.2.2 is the last Intel-mac build and needs NumPy 1.x), pandas 2.2.3, scipy 1.13.1, scikit-learn 1.5.2, matplotlib 3.9.2.
