@@ -4,3 +4,4 @@
 posuum/
 data/
 traces/
+__pycache__/
