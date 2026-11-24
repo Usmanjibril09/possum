@@ -1,2 +1,3 @@
 2026-11-24 Blueprint v0.1 sections 1-16 drafted; not frozen.
 2026-11-24 Baselines expanded from 5 to 10 (B0-B9); H1/H2 comparators updated.
+2026-11-24 All codes annotated with full names; ablations renamed A1-A6 -> AB1-AB6 to avoid clash with attacker classes A1-A3.
