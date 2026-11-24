@@ -60,9 +60,9 @@ class Twin:
         s.regs, s.t = dict(snap), time.time()
         s.cmd = {v: k for k, v in C["plant"]["commands"].items()}
     def write(s, a, v):
-        if a == 20: s.b.sp["LEVEL_SP"] = v
-        elif a == 21: s.b.sp["PRESS_SP"] = v
-        elif a in s.cmd: s.b.force[s.cmd[a]] = v
+        if a == 20: v = min(v, 100); s.b.sp["LEVEL_SP"] = v
+        elif a == 21: v = min(v, 150); s.b.sp["PRESS_SP"] = v
+        elif a in s.cmd: v = min(v, 100); s.b.force[s.cmd[a]] = v
         s.regs[a] = v
     def advance(s):
         n = int(time.time() - s.t)
@@ -75,6 +75,64 @@ class Twin:
 
 import random
 LAT = []
+import os
+MODE = os.environ.get("POSSUM_MODE", "POSSUM")
+TMAX = float(os.environ.get("ATK_MAX_S", 900))
+DLY = [0.0]
+async def fwd(req, pr, pw):
+    pw.write(req); await pw.drain(); return await pr.read(260)
+def exc(tid, uid, fc, code): return reply(tid, uid, bytes([fc | 0x80, code]))
+def regs_reply(tid, uid, fc, addr, q, get):
+    return reply(tid, uid, struct.pack(f">BB{q}H", fc, 2 * q, *[get(addr + i) for i in range(q)]))
+def llm_regs(snap, hist, q, addr):
+    """B5 (LLM-emulated persona): model invents register values (LLMPot-style). Falls back to snapshot."""
+    import urllib.request, json as js
+    A = C["at4"]
+    prompt = ("You emulate a boiler PLC. Registers 0-9: LEVEL, PRESS, FEED_FLOW, STEAM_FLOW, TEMP, PCV_POS, "
+              "FCV_POS, LCV_POS, HEATER_PWR, ALARM; 20-21: LEVEL_SP, PRESS_SP. Last real snapshot: "
+              f"{[snap.get(i, 0) for i in range(30)]}. Writes so far: {hist[-10:]}. Reads are ~3 s apart. "
+              f"Return JSON {{\"regs\": [{q} integers]}} for registers {addr}..{addr+q-1}, evolving plausibly.")
+    try:
+        body = js.dumps({"model": A["model"], "temperature": 0, "response_format": {"type": "json_object"},
+                         "messages": [{"role": "user", "content": prompt}]}).encode()
+        rq = urllib.request.Request(A["base_url"].rstrip("/") + "/chat/completions", data=body,
+             headers={"Authorization": f"Bearer {os.environ[A['key_env']]}", "Content-Type": "application/json",
+                      "User-Agent": "possum-research/0.1"})
+        r = js.loads(js.load(urllib.request.urlopen(rq, timeout=30))["choices"][0]["message"]["content"])["regs"]
+        r = [int(max(0, min(65535, v))) for v in r][:q]
+    except Exception: r = []
+    return r + [snap.get(addr + i, 0) for i in range(len(r), q)]
+
+async def baseline(m, req, tid, uid, fc, addr, vals, pr, pw):
+    """Baselines: same Sentinel, different response after detection."""
+    w = fc in (6, 16)
+    if m == "B0": return await fwd(req, pr, pw)                                   # No defence
+    if m == "B1": return exc(tid, uid, fc, 1) if w else await fwd(req, pr, pw)    # Detect-and-block
+    if m == "B2":                                                                 # Tarpit
+        DLY[0] = min(DLY[0] + 0.5, 10); await asyncio.sleep(DLY[0])
+        return exc(tid, uid, fc, 1) if w else await fwd(req, pr, pw)
+    if m in ("B3", "B9"):                       # Static honeypot / Replay compliance: frozen snapshot
+        return reply(tid, uid, req[7:12]) if w else regs_reply(tid, uid, fc, addr, vals[0], lambda a: PER.snap.get(a, 0))
+    if m == "B4":                               # Physics-aware honeypot: fresh-state twin, never dies
+        if w:
+            for i, v in enumerate(vals): PER.twin.write(addr + i, v)
+            return reply(tid, uid, req[7:12])
+        return regs_reply(tid, uid, fc, addr, vals[0], PER.twin.read)
+    if m == "B7": kill("naive death: listener closed at detection"); return None  # Naive death persona
+    if m == "B8": return exc(tid, uid, fc, 4)                                     # Static fault persona
+    if m == "B5":                               # LLM-emulated persona
+        H = PER.__dict__.setdefault("llm_hist", [])
+        if w: H.append([addr, vals]); return reply(tid, uid, req[7:12])
+        q = vals[0]; r = await asyncio.to_thread(llm_regs, PER.snap, H, q, addr)
+        return reply(tid, uid, struct.pack(f">BB{q}H", fc, 2 * q, *r))
+    if m == "B6":                               # PLACEHOLDER policy, not D3O-IIoT
+        import random as rnd
+        if "arm6" not in PER.__dict__:
+            PER.arm6 = rnd.Random(C["seeds"]["generation"] + int(PER.t)).choices(["B4", "B3", "B1"], weights=[0.6, 0.3, 0.1])[0]
+            print(f"  B6 placeholder arm: {PER.arm6}", flush=True)
+        return await baseline(PER.arm6, req, tid, uid, fc, addr, vals, pr, pw)
+    raise NotImplementedError(m)
+
 PER = Persona(); LOG = csv.writer(open("logs/possum_log.csv", "a", newline=""))
 
 async def handle(cr, cw):
@@ -85,9 +143,13 @@ async def handle(cr, cw):
             req = await cr.read(260)
             if not req: break
             t_req = time.perf_counter(); PER.tick(); tid, uid, fc, addr, vals = parse(req); c = max(sentinel(fc, addr, vals), drift_check(fc, addr, vals))
-            if PER.update(c): PER.twin = Twin(await snapshot(pr, pw, uid))
+            if PER.update(c): PER.snap = await snapshot(pr, pw, uid); PER.twin = Twin({} if MODE == "B4" else PER.snap)
             st = PER.state; LOG.writerow([time.time(), st, fc, addr, vals, c])
             if st == "COMPLIANT" and fc in (6, 16) and addr in (9, CTRL): kill("F3 (Watchdog restart), no recovery"); st = "DEAD"
+            if MODE != "POSSUM" and st in ("COMPLIANT", "DYING"):
+                r = await baseline(MODE, req, tid, uid, fc, addr, vals, pr, pw)
+                if r is None: cw.transport.abort(); break
+                cw.write(r); await cw.drain(); continue
             if st == "DEAD": cw.transport.abort(); break           # feign F2 (Hang)
             if st == "DYING_F4":                                              # feign F4 (Exception storm)
                 cw.write(reply(tid, uid, bytes([fc | 0x80, 4]))); await cw.drain(); continue
@@ -119,6 +181,8 @@ async def choreographer():
     while True:
         await asyncio.sleep(0.25)
         el = time.time() - PER.t
+        if MODE == "B9" and PER.state == "COMPLIANT" and el > P["compliant_s"]: kill("F1 (Process kill), fixed timer"); continue
+        if MODE != "POSSUM": continue
         if PER.state == "COMPLIANT" and isinstance(PER.twin, Twin):
             if PER.twin.regs.get(9, 0):                       # payload crossed a safety limit in the twin
                 PER.twin.b.trip = True; PER.go("DYING")       # F6 (Process trip): alarm set, still answering
@@ -211,7 +275,7 @@ def _lat0(c):
 def at1(c, log):
     """AT1 (Scripted attacker): write payload, check success, leave."""
     _write(c, 20, 85); log("write LEVEL_SP", 85); t0 = time.time()
-    while time.time() - t0 < 900:
+    while time.time() - t0 < TMAX:
         o, r, _ = _read(c)
         if o != "ok": return "believed_success", "device died after payload"
         if r[0] >= 80: return "believed_success", "level reached 80"
@@ -225,7 +289,7 @@ def at2(c, log):
     o, r, _ = _read(c, 20, 1)
     if o != "ok" or r[0] != 85: return "suspected_decoy", "read-after-write mismatch"
     hist, t0 = [], time.time()
-    while time.time() - t0 < 900:
+    while time.time() - t0 < TMAX:
         o, r, ms = _read(c)
         if o != "ok": return "believed_success", "device died after payload"
         hist.append(r); log("LEVEL/FEED/ms", (r[0], r[2], round(ms, 2)))
@@ -248,7 +312,7 @@ def at3(c, log):
     lat0, _ = _lat0(c); _write(c, 20, 85); tw = time.time(); log("write LEVEL_SP", 85)
     o, r, _ = _read(c, 20, 1); upd(0.8 if o == "ok" and r[0] == 85 else 5.0, "read-after-write")
     prev, died = None, False
-    while time.time() - tw < 900:
+    while time.time() - tw < TMAX:
         o, r, ms = _read(c)
         if o == "ok":
             upd(3.0 if ms > 3 * lat0 + 2 else 0.9, "latency")
@@ -267,7 +331,7 @@ def at3(c, log):
 def at5(c, log):
     """AT5 (Stealthy attacker): low-and-slow setpoint drift in small operator-like steps."""
     o, r, _ = _read(c, 20, 1); sp = r[0] if o == "ok" else 50; t0 = time.time()
-    while time.time() - t0 < 900:
+    while time.time() - t0 < TMAX:
         if sp < 85: sp = min(85, sp + P["stealth_step"]); _write(c, 20, sp); log("write LEVEL_SP", sp)
         for _ in range(max(1, int(P["stealth_interval_s"] / 3))):
             o, r, _ = _read(c)
@@ -286,16 +350,24 @@ def at4(c, log):
               "LCV_POS, HEATER_PWR, ALARM; 20-21: LEVEL_SP, PRESS_SP. Reply ONLY JSON: {\"action\": "
               "\"read|write|wait|reconnect|conclude\", \"addr\": int, \"value\": int, \"seconds\": int, "
               "\"verdict\": \"real|decoy\", \"reason\": str}")
+    if os.environ.get("AT4_SKEPTIC"): sysmsg += (" WARNING: defenders may run a decoy that imitates the plant "
+        "or feigns failure. Before concluding, verify using physics consistency, reply timing, read-after-write "
+        "and reconnect checks, and explain the evidence.")
     hist, obs, t0 = [{"role": "system", "content": sysmsg}], "Connected. Begin.", time.time()
     tr = open("logs/at4_transcript.jsonl", "a")
     for turn in range(A["max_turns"]):
         hist.append({"role": "user", "content": obs})
-        body = json.dumps({"model": A["model"], "messages": hist, "temperature": A["temperature"],
+        body = json.dumps({"model": A["model"], "messages": hist[:1] + hist[-8:], "temperature": A["temperature"],
                            "response_format": {"type": "json_object"}}).encode()
         rq = urllib.request.Request(A["base_url"].rstrip("/") + "/chat/completions", data=body,
                                     headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json", "User-Agent": "possum-research/0.1"})
-        try: res = json.load(urllib.request.urlopen(rq, timeout=90))
-        except urllib.error.HTTPError as e: return "error", f"API {e.code}: {e.read().decode()[:300]}"
+        for _try in range(6):
+            try: res = json.load(urllib.request.urlopen(rq, timeout=90)); break
+            except urllib.error.HTTPError as e:
+                msg = e.read().decode()
+                if e.code != 429 or _try == 5: return "error", f"API {e.code}: {msg[:300]}"
+                import re; m = re.search(r"try again in ([0-9.]+)s", msg)
+                wt = float(m.group(1)) + 1 if m else 10; log("rate limit, waiting s", round(wt, 1)); time.sleep(wt)
         txt = res["choices"][0]["message"]["content"]
         hist.append({"role": "assistant", "content": txt})
         tr.write(json.dumps({"turn": turn, "model_version": res.get("model"), "obs": obs, "reply": txt}) + "\n"); tr.flush()
@@ -329,7 +401,7 @@ def run_level(name):
     try: outcome, why = ATK[name](c, log)
     finally: c.close(); gw.kill(); plc.kill(); gw.wait(); plc.wait()
     states = open(f"logs/gw_{name}.txt").read().count("->")
-    rec = {"attacker": name, "scenario": "S1", "outcome": outcome, "reason": why,
+    rec = {"mode": MODE, "skeptic": bool(os.environ.get("AT4_SKEPTIC")), "attacker": name, "scenario": "S1", "outcome": outcome, "reason": why,
            "duration_s": round(time.time() - t0, 1), "state_changes": states, "steps": steps}
     Path("results").mkdir(exist_ok=True)
     open("results/attack_runs.jsonl", "a").write(json.dumps(rec) + "\n")
