@@ -16,15 +16,18 @@ class Boiler:
         s.level, s.press, s.temp = sp["LEVEL_SP"], sp["PRESS_SP"], 60 + sp["PRESS_SP"]
         s.pos = {"PCV_D": 40., "FCV_D": 30., "LCV_D": 30.}
         s.heater, s.iL, s.iP, s.trip = 50., 0., 0., False
+        s.pcv0, s.lcv0 = 40., 30.        # operator-set demands (excitation)
         s.ar = np.zeros(len(RESP))
         s.force = {}                           # attacker overrides: tag -> value
 
     def step(s):
+        if s.rng.random() < 1/300: s.pcv0 = float(s.rng.uniform(25, 55))   # operator retunes PCV
+        if s.rng.random() < 1/300: s.lcv0 = float(s.rng.uniform(20, 40))   # operator retunes LCV
         # PLC logic: PI level -> FCV, PI pressure -> heater; overrides replace demands
         eL = s.sp["LEVEL_SP"] - s.level; s.iL = np.clip(s.iL + 0.02 * eL, -50, 50)
         eP = s.sp["PRESS_SP"] - s.press; s.iP = np.clip(s.iP + 0.01 * eP, -50, 50)
         dem = {"FCV_D": np.clip(30 + 2.0 * eL + s.iL, 0, 100),
-               "LCV_D": 30., "PCV_D": 40.}
+               "LCV_D": s.lcv0, "PCV_D": s.pcv0}
         s.heater = np.clip(50 + 1.5 * eP + s.iP, 0, 100)
         dem.update({k: v for k, v in s.force.items() if k in dem})
         if s.trip: dem = {k: 0. for k in dem}; s.heater = 0.

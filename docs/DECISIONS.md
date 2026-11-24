@@ -17,3 +17,4 @@
 2026-11-25 B5, B6 actually installed (previous smoke lines were gateway crashes misread as death). TODO harness: log gateway exceptions as a separate outcome.
 2026-11-25 Pinned numpy==1.26.4 (torch 2.2.2 is the last Intel-mac build and needs NumPy 1.x), pandas 2.2.3, scipy 1.13.1, scikit-learn 1.5.2, matplotlib 3.9.2.
 2026-11-25 B6 port fixes: attacks start at recon; policy preloaded at gateway start (lazy torch import caused hang misread as death). Port eval: AMR 59.5%, FAR 3.9%, actions no-op 95.2% / MTD->B7 4.6% / telemetry->B3 0.2%. Does NOT reproduce paper behaviour (isolation 71.2%); not tuned further to avoid fitting the baseline. Interim only; replace with ported MATLAB D3O-IIoT before M7. Smoke: B6 chose B3, AT1 timeout.
+2026-11-25 Amendment before any test use: PCV_D/LCV_D were constant in D1 (zero variance; decoy pipeline stopped). Added operator retuning (PCV 25-55%, LCV 20-40%, mean every 300 s). All D1 data regenerated; failure traces unaffected.
