@@ -10,3 +10,4 @@
 2026-11-25 M5 part 2: live physics twin replaces frozen register copy (frozen values were a detectability risk).
 2026-11-25 Amendment before any test episode: AT1-AT3, AT5 + stateful Sentinel. Pilot: AT3 (Adaptive attacker) detected the twin via latency (2-3 ms vs 0.8 ms).
 2026-11-25 venv rebuilt on Homebrew python@3.11 (previous base interpreter in /tmp was deleted); requirements.txt re-pinned.
+2026-11-25 Pilot after latency shaping + background twin clock: AT1, AT2, AT3, AT5 all believed_success; AT5 (Stealthy attacker) detected by drift check at setpoint 62. Pilot only, not test data.

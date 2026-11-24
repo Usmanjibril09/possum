@@ -63,14 +63,17 @@ class Twin:
         elif a == 21: s.b.sp["PRESS_SP"] = v
         elif a in s.cmd: s.b.force[s.cmd[a]] = v
         s.regs[a] = v
-    def read(s, a):
+    def advance(s):
         n = int(time.time() - s.t)
         for _ in range(n):
             meas, _, _ = s.b.step()
             for i, x in enumerate(meas): s.regs[i] = int(max(0, min(65535, round(x))))
         s.t += n
+    def read(s, a):
         return s.regs.get(a, 0)
 
+import random
+LAT = []
 PER = Persona(); LOG = csv.writer(open("logs/possum_log.csv", "a", newline=""))
 
 async def handle(cr, cw):
@@ -79,7 +82,7 @@ async def handle(cr, cw):
         while True:
             req = await cr.read(260)
             if not req: break
-            PER.tick(); tid, uid, fc, addr, vals = parse(req); c = max(sentinel(fc, addr, vals), drift_check(fc, addr, vals))
+            t_req = time.perf_counter(); PER.tick(); tid, uid, fc, addr, vals = parse(req); c = max(sentinel(fc, addr, vals), drift_check(fc, addr, vals))
             if PER.update(c): PER.twin = Twin(await snapshot(pr, pw, uid))
             st = PER.state; LOG.writerow([time.time(), st, fc, addr, vals, c])
             if st == "DEAD": await asyncio.sleep(3600); continue           # feign F2 (Hang)
@@ -92,13 +95,20 @@ async def handle(cr, cw):
                 else:
                     q = vals[0]; regs = [PER.twin.read(addr + i) for i in range(q)]
                     pdu = struct.pack(f">BB{q}H", fc, 2*q, *regs)
-                await asyncio.sleep(0.0008)                                # match normal ok latency
+                tg = random.choice(LAT[-200:]) if LAT else 0.0008
+                while time.perf_counter() - t_req < tg: pass                                # match normal ok latency
                 cw.write(reply(tid, uid, pdu)); await cw.drain(); continue
-            pw.write(req); await pw.drain(); cw.write(await pr.read(260)); await cw.drain()
+            pw.write(req); await pw.drain(); cw.write(await pr.read(260)); await cw.drain(); LAT.append(time.perf_counter() - t_req)
     except (ConnectionError, asyncio.IncompleteReadError): pass
     finally: pw.close(); cw.close()
 
+async def twin_clock():
+    while True:
+        await asyncio.sleep(0.25)
+        if isinstance(PER.twin, Twin): PER.twin.advance()
+
 async def gateway():
+    asyncio.create_task(twin_clock())
     srv = await asyncio.start_server(handle, N["host"], N["gateway_port"])
     print(f"POSSUM gateway {N['gateway_port']} -> PLC {N['plc_port']} | state NORMAL", flush=True)
     await srv.serve_forever()
