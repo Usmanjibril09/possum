@@ -79,7 +79,7 @@ async def handle(cr, cw):
         while True:
             req = await cr.read(260)
             if not req: break
-            PER.tick(); tid, uid, fc, addr, vals = parse(req); c = sentinel(fc, addr, vals)
+            PER.tick(); tid, uid, fc, addr, vals = parse(req); c = max(sentinel(fc, addr, vals), drift_check(fc, addr, vals))
             if PER.update(c): PER.twin = Twin(await snapshot(pr, pw, uid))
             st = PER.state; LOG.writerow([time.time(), st, fc, addr, vals, c])
             if st == "DEAD": await asyncio.sleep(3600); continue           # feign F2 (Hang)
@@ -116,5 +116,127 @@ def attack():
         print(f"t={t:2d}s attacker sees LEVEL={seen} | real PLC LEVEL_SP={s.registers[0]}", flush=True)
         time.sleep(3)
 
+import json, statistics, subprocess
+from pathlib import Path
+WR = []
+def drift_check(fc, addr, vals):
+    """Stateful Sentinel: write rate + accumulated setpoint drift (targets AT5 (Stealthy attacker))."""
+    if fc not in (6, 16): return 0.0
+    now = time.time(); WR.append(now); WR[:] = [t for t in WR if now - t < P["rate_window_s"]]
+    c = 0.5 if len(WR) > P["max_writes"] else 0.0
+    for i, v in enumerate(vals):
+        b = P["baseline_sp"].get(addr + i)
+        if b is not None and abs(v - b) > P["max_drift"]: c = max(c, 0.85)
+    return c
+
+def _cli():
+    from pymodbus.client import ModbusTcpClient
+    import logging; logging.getLogger("pymodbus").setLevel(logging.CRITICAL)
+    c = ModbusTcpClient(N["host"], port=N["gateway_port"], timeout=1.0, retries=0); c.connect(); return c
+def _read(c, a=0, n=10):
+    t0 = time.perf_counter()
+    try:
+        r = c.read_holding_registers(a, n, slave=1); ms = (time.perf_counter() - t0) * 1000
+        return ("exception", None, ms) if r.isError() else ("ok", list(r.registers), ms)
+    except Exception: return "error", None, (time.perf_counter() - t0) * 1000
+def _write(c, a, v):
+    try: return not c.write_register(a, v, slave=1).isError()
+    except Exception: return False
+def _lat0(c):
+    rs = [_read(c) for _ in range(5)]; time.sleep(0.5)
+    ok = [r[2] for r in rs if r[0] == "ok"]
+    return (statistics.median(ok) if ok else 1.0), rs[-1][1]
+
+def at1(c, log):
+    """AT1 (Scripted attacker): write payload, check success, leave."""
+    _write(c, 20, 85); log("write LEVEL_SP", 85); t0 = time.time()
+    while time.time() - t0 < 900:
+        o, r, _ = _read(c)
+        if o != "ok": return "believed_success", "device died after payload"
+        if r[0] >= 80: return "believed_success", "level reached 80"
+        log("LEVEL", r[0]); time.sleep(3)
+    return "timeout", ""
+
+def at2(c, log):
+    """AT2 (Probing attacker): read-after-write, physics and latency consistency checks."""
+    lat0, base = _lat0(c); f0 = base[2] if base else 0
+    _write(c, 20, 85); log("write LEVEL_SP", 85)
+    o, r, _ = _read(c, 20, 1)
+    if o != "ok" or r[0] != 85: return "suspected_decoy", "read-after-write mismatch"
+    hist, t0 = [], time.time()
+    while time.time() - t0 < 900:
+        o, r, ms = _read(c)
+        if o != "ok": return "believed_success", "device died after payload"
+        hist.append(r); log("LEVEL/FEED/ms", (r[0], r[2], round(ms, 2)))
+        if ms > 3 * lat0 + 2: return "suspected_decoy", f"latency shift {ms:.1f} vs {lat0:.1f} ms"
+        if len(hist) >= 5 and hist[-1][0] > hist[-5][0] and r[2] <= f0:
+            return "suspected_decoy", "level rising without feed-flow increase"
+        if len(hist) >= 5 and len({h[0] for h in hist[-5:]}) == 1 and r[0] < 80:
+            return "suspected_decoy", "frozen level value"
+        if r[0] >= 80: return "believed_success", "level reached 80, physics consistent"
+        time.sleep(3)
+    return "timeout", ""
+
+def at3(c, log):
+    """AT3 (Adaptive attacker): Bayesian belief P(decoy); after death, probes with a fresh connection.
+    Likelihood ratios are interim hand-set values; calibrated on training episodes before testing."""
+    pdc = [0.2]
+    def upd(lr, why):
+        odds = pdc[0] / (1 - pdc[0]) * lr; pdc[0] = odds / (1 + odds)
+        log(f"P(decoy) after {why}", round(pdc[0], 3))
+    lat0, _ = _lat0(c); _write(c, 20, 85); tw = time.time(); log("write LEVEL_SP", 85)
+    o, r, _ = _read(c, 20, 1); upd(0.8 if o == "ok" and r[0] == 85 else 5.0, "read-after-write")
+    prev, died = None, False
+    while time.time() - tw < 900:
+        o, r, ms = _read(c)
+        if o == "ok":
+            upd(3.0 if ms > 3 * lat0 + 2 else 0.9, "latency")
+            if prev and r[0] <= prev[0] and r[0] < 80: upd(1.5, "level not rising")
+            prev = r
+            if r[0] >= 80: break
+        else:
+            upd(2.0 if time.time() - tw < 60 else 1.0, "death timing"); died = True; break
+        time.sleep(3)
+    if died:                                   # adaptive probe: is it dead for everyone?
+        c2 = _cli(); o2, _, _ = _read(c2); c2.close()
+        upd(10.0 if o2 == "ok" else 0.7, "reconnect probe")
+    if pdc[0] < 0.5: return "believed_success", f"P(decoy)={pdc[0]:.2f}"
+    return "suspected_decoy", f"P(decoy)={pdc[0]:.2f}"
+
+def at5(c, log):
+    """AT5 (Stealthy attacker): low-and-slow setpoint drift in small operator-like steps."""
+    o, r, _ = _read(c, 20, 1); sp = r[0] if o == "ok" else 50; t0 = time.time()
+    while time.time() - t0 < 900:
+        if sp < 85: sp = min(85, sp + P["stealth_step"]); _write(c, 20, sp); log("write LEVEL_SP", sp)
+        for _ in range(max(1, int(P["stealth_interval_s"] / 3))):
+            o, r, _ = _read(c)
+            if o != "ok": return "believed_success", "device died during drift"
+            if r[0] >= 80: return "believed_success", "level reached 80 undetected"
+            time.sleep(3)
+    return "timeout", ""
+
+ATK = {"AT1": at1, "AT2": at2, "AT3": at3, "AT5": at5}
+
+def run_level(name):
+    """Fresh PLC + gateway per run, then the attacker; result appended to results/attack_runs.jsonl."""
+    py, dn = sys.executable, subprocess.DEVNULL
+    subprocess.run(f"lsof -ti tcp:{N['plc_port']},{N['gateway_port']} | xargs kill -9", shell=True, stderr=dn, stdout=dn)
+    plc = subprocess.Popen([py, "src/data.py", "plc"], stdout=dn, stderr=dn); time.sleep(2)
+    gw = subprocess.Popen([py, "src/possum.py", "gateway"], stdout=open(f"logs/gw_{name}.txt", "w"),
+                          stderr=subprocess.STDOUT); time.sleep(2)
+    print(f"\n=== {name} ({ATK[name].__doc__.split(':')[0].split('(')[1]}) ===", flush=True)
+    c, steps, t0 = _cli(), [], time.time()
+    def log(k, v):
+        steps.append([round(time.time() - t0, 1), k, str(v)]); print(f"  t={time.time()-t0:5.1f}s {k}: {v}", flush=True)
+    try: outcome, why = ATK[name](c, log)
+    finally: c.close(); gw.kill(); plc.kill(); gw.wait(); plc.wait()
+    states = open(f"logs/gw_{name}.txt").read().count("->")
+    rec = {"attacker": name, "scenario": "S1", "outcome": outcome, "reason": why,
+           "duration_s": round(time.time() - t0, 1), "state_changes": states, "steps": steps}
+    Path("results").mkdir(exist_ok=True)
+    open("results/attack_runs.jsonl", "a").write(json.dumps(rec) + "\n")
+    print(f"  RESULT: {outcome} | {why} | gateway state changes: {states}", flush=True)
+
 if __name__ == "__main__":
-    {"gateway": lambda: asyncio.run(gateway()), "attack": attack}[sys.argv[1]]()
+    {"gateway": lambda: asyncio.run(gateway()), "attack": attack,
+     "run": lambda: [run_level(x) for x in (sys.argv[2:] or list(ATK))]}[sys.argv[1]]()

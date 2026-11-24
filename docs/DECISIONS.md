@@ -8,3 +8,4 @@
 2026-11-24 M3 (Plant, episodes and traces) complete: 540 failure-trace runs (F1-F6 x 3 patterns x 30), shares stable vs smoke test (max diff 0.01).
 2026-11-24 M4 (Protocol frozen): PROTOCOL_v1.0.md tagged protocol-v1.0.
 2026-11-25 M5 part 2: live physics twin replaces frozen register copy (frozen values were a detectability risk).
+2026-11-25 Amendment before any test episode: AT1-AT3, AT5 + stateful Sentinel. Pilot: AT3 (Adaptive attacker) detected the twin via latency (2-3 ms vs 0.8 ms).

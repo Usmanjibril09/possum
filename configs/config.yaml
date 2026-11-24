@@ -96,3 +96,9 @@ possum:                    # M5 (Components integrated) part 1
   safe_setpoints: {LEVEL_SP: [30, 70], PRESS_SP: [60, 100]}
   compliant_s: 30          # placeholder time of death; twin-predicted at M6 (Models trained)
   dying_s: 5
+  baseline_sp: {20: 50, 21: 80}   # setpoint baseline for drift check
+  max_drift: 10                   # accumulated drift beyond this -> COMPLIANT
+  rate_window_s: 120
+  max_writes: 3                   # more writes per window -> WATCHFUL
+  stealth_step: 2                 # AT5 (Stealthy attacker) setpoint step
+  stealth_interval_s: 21          # AT5 seconds between steps
