@@ -90,7 +90,7 @@ Out of scope: TCP/IP stack fingerprinting, firmware attacks, RF, insider operato
 All one-sided tests, family-wise Holm correction, α = 0.05.
 | ID | Statement | Unit | Test |
 |---|---|---|---|
-| H1 (Disengagement-with-belief) | POSSUM gives a higher disengagement-with-belief rate than B1 (Detect-and-block) block, B4 (Physics-aware honeypot redirect) physics-aware honeypot and B6 (DRL deception orchestration) DRL orchestration | attack episode, paired by scenario × seed | exact McNemar |
+| H1 (Disengagement-with-belief) | POSSUM gives a higher disengagement-with-belief rate than B1 (Detect-and-block), B4 (Physics-aware honeypot redirect) and B6 (DRL deception orchestration) | attack episode, paired by scenario × seed | exact McNemar |
 | H2 (Death-trace indistinguishability) | Discriminator AUC separating POSSUM death traces from genuine failure traces is lower than for naive personas B7 (Naive death persona)/B8 (Static fault persona) | trace window, block bootstrap | paired bootstrap ΔAUC |
 | H3 (Reference-dependent detectability) | Twin detectability is lower against an attack-condition reference than against a normal-operation reference | window, block bootstrap | paired bootstrap Δ|acc−0.5| |
 | H4 (Production continuity and safety) | Under attack, POSSUM keeps production continuity higher than no defence, with zero safety-limit violations | episode | Wilcoxon signed-rank; violations reported as counts |
