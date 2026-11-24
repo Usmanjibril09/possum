@@ -125,11 +125,13 @@ async def baseline(m, req, tid, uid, fc, addr, vals, pr, pw):
         if w: H.append([addr, vals]); return reply(tid, uid, req[7:12])
         q = vals[0]; r = await asyncio.to_thread(llm_regs, PER.snap, H, q, addr)
         return reply(tid, uid, struct.pack(f">BB{q}H", fc, 2 * q, *r))
-    if m == "B6":                               # PLACEHOLDER policy, not D3O-IIoT
-        import random as rnd
+    if m == "B6":                               # D3O-IIoT policy (Python port, results/b6_d3o.pt)
         if "arm6" not in PER.__dict__:
-            PER.arm6 = rnd.Random(C["seeds"]["generation"] + int(PER.t)).choices(["B4", "B3", "B1"], weights=[0.6, 0.3, 0.1])[0]
-            print(f"  B6 placeholder arm: {PER.arm6}", flush=True)
+            import torch; net, ACTIONS = B6NET
+            dr = max([abs(v - P["baseline_sp"].get(addr + i, v)) for i, v in enumerate(vals)] or [0]) / P["max_drift"]
+            o = torch.tensor([[PER.c, min(len(WR) / P["max_writes"], 1), min(dr, 1), 0.3, 0, 0, 0, 0]], dtype=torch.float32)
+            PER.arm6 = ACTIONS[int(net(o).argmax())]
+            print(f"  B6 D3O-IIoT action -> {PER.arm6}", flush=True)
         return await baseline(PER.arm6, req, tid, uid, fc, addr, vals, pr, pw)
     raise NotImplementedError(m)
 
@@ -142,7 +144,7 @@ async def handle(cr, cw):
         while True:
             req = await cr.read(260)
             if not req: break
-            t_req = time.perf_counter(); PER.tick(); tid, uid, fc, addr, vals = parse(req); c = max(sentinel(fc, addr, vals), drift_check(fc, addr, vals))
+            t_req = time.perf_counter(); PER.tick(); tid, uid, fc, addr, vals = parse(req); c = max(sentinel(fc, addr, vals), drift_check(fc, addr, vals)); PER.c = max(getattr(PER, 'c', 0), c)
             if PER.update(c): PER.snap = await snapshot(pr, pw, uid); PER.twin = Twin({} if MODE == "B4" else PER.snap)
             st = PER.state; LOG.writerow([time.time(), st, fc, addr, vals, c])
             if st == "COMPLIANT" and fc in (6, 16) and addr in (9, CTRL): kill("F3 (Watchdog restart), no recovery"); st = "DEAD"
@@ -219,6 +221,9 @@ async def operator(r, w):
     finally: await w.drain(); w.close()
 
 async def gateway():
+    if MODE == "B6":                           # preload D3O-IIoT policy (avoid import delay at detection)
+        import torch; from train import Duel, ACTIONS as AC
+        n = Duel(); n.load_state_dict(torch.load("results/b6_d3o.pt")); n.eval(); globals()["B6NET"] = (n, AC)
     asyncio.create_task(twin_clock()); asyncio.create_task(choreographer())
     await asyncio.start_server(operator, N["host"], N["operator_port"])
     srv = await asyncio.start_server(handle, N["host"], N["gateway_port"])
