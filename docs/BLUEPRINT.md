@@ -1,0 +1,100 @@
+# POSSUM — Research Blueprint
+Process-preserving Overt Shutdown Simulation Under Malicious control
+Version 0.1 (draft). Frozen as protocol v1.0 at milestone M4, before any held-out data is opened.
+Target: IEEE Q1 journal (TII / TIFS / TDSC / IoT-J).
+
+---
+
+## 1. Problem Statement
+Industrial deception today either attracts attackers (honeypots, decoys) or blocks them
+(IDS + firewall). Blocking reveals detection and invites escalation. Honeypots only work
+if the attacker picks the decoy. Neither changes what the attacker believes about the
+outcome of an attack already launched against a production controller.
+Open gap: no IIoT defence makes an attacker believe their attack has succeeded and the
+device is destroyed, while the real process keeps running safely.
+
+## 2. Aim
+Design, implement and evaluate a bump-in-the-wire gateway that, once it detects an
+attack on a PLC, (i) feigns compliance, (ii) then feigns device death toward the
+attacker's network view, while (iii) the real process continues under verified logic
+in shadow mode, and (iv) the attacker's intended physical effect is recorded via a
+digital twin.
+
+## 3. Objectives
+O1 Gateway: Modbus/TCP passthrough adding < 5 ms median latency per request
+   (Step 2 baseline: 0.9–4.2 ms) and never exceeding the plant cycle time.
+O2 Failure-trace library: network-side recordings of genuine PLC failures
+   (process kill, hang, watchdog restart, exception storm, link loss, process trip).
+O3 Persona state machine: NORMAL → WATCHFUL → COMPLIANT → DYING → DEAD → RESURRECTED.
+O4 Twin Sandbox: Consistent Decoy [prior work] retrained on the soft-PLC plant,
+   warm-started from the last real samples at the COMPLIANT handover.
+O5 Death Choreographer: selects failure signature and time of death from the
+   twin-predicted payload effect time.
+O6 Evaluation against baselines, ablations and pre-registered statistics.
+
+## 4. Contributions (claimed only if supported by results)
+C1 Concept and formal model of feigned compromise: attacker belief of success,
+   disengagement, and death timing as an optimal-stopping problem.
+C2 POSSUM architecture: a retrofittable gateway separating the network face
+   (persona) from the field face (shadow control).
+C3 First public library of network-side genuine PLC failure traces.
+C4 Evaluation showing whether a decoy that is detectable against normal operation
+   becomes harder to detect against attack-condition and failure references.
+C5 Open, pre-registered, reproducible release (code, protocol, decision log).
+
+## 5. System Model
+Components (all inside src/possum.py):
+- Sentinel: hybrid detector (rules + anomaly score) → confidence c_t ∈ [0,1].
+- Persona Manager: state machine driven by c_t, thresholds θ1 < θ2.
+- Shadow Controller: real PLC runs golden logic; attacker writes blocked
+  from WATCHFUL onward unless whitelisted.
+- Twin Sandbox: receives attacker writes in COMPLIANT; produces all attacker-visible reads.
+- Death Choreographer: emits a failure signature drawn from the O2 library.
+- Forensic Recorder: packets, writes, twin-predicted physical effect.
+- Resurrection Protocol: authenticated operator channel (separate port + HMAC).
+
+State semantics:
+| State | Attacker writes go to | Attacker reads come from | Real plant |
+|---|---|---|---|
+| NORMAL | PLC | PLC | normal |
+| WATCHFUL | PLC if whitelisted, mirrored to twin | PLC | normal |
+| COMPLIANT | twin only | twin | golden logic |
+| DYING | twin | twin + degradation signature | golden logic |
+| DEAD | dropped | failure signature (timeouts/exceptions) | golden logic |
+| RESURRECTED | operator-authorised only | PLC | golden logic |
+
+Safety invariant: safety instrumented functions are outside POSSUM and never touched.
+
+## 6. Threat Model
+Attacker goal: cause a physical effect (overflow, overpressure, damage) and confirm success.
+Capabilities by class:
+- A1 Network-only: reads/writes Modbus registers, observes responses and timing.
+- A2 Network + HMI/historian: also sees the operator view; twin must feed it consistently.
+- A3 Independent physical observable (camera, downstream sensor): out of scope except
+  for the true-safe-stop fallback, reported as a limitation.
+Attacker success check (scripted, per scenario): the target tag reaches the payload
+threshold, or the device becomes unresponsive after the payload, as the attacker expected.
+Attacker knowledge for detectability tests: may hold long recordings of normal operation
+(worst case) or only attack-time observations (realistic case). Both are reported.
+ATT&CK for ICS mapping:
+| Scenario | Technique |
+|---|---|
+| S1 setpoint manipulation | T0836 Modify Parameter |
+| S2 actuator forcing | T0855 Unauthorized Command Message |
+| S3 control takeover sequence | T0831 Manipulation of Control |
+| S4 logic overwrite (register-level emulation) | T0843 Program Download |
+| S5 forced restart/shutdown | T0816 Device Restart/Shutdown |
+Out of scope: TCP/IP stack fingerprinting, firmware attacks, RF, insider operators.
+
+## 7. Hypotheses (draft; thresholds fixed at M4)
+All one-sided tests, family-wise Holm correction, α = 0.05.
+| ID | Statement | Unit | Test |
+|---|---|---|---|
+| H1 | POSSUM gives a higher disengagement-with-belief rate than (a) block and (b) honeypot redirect | attack episode, paired by scenario × seed | exact McNemar |
+| H2 | Discriminator AUC separating POSSUM death traces from genuine failure traces is lower than for a naive persona (connection drop) | trace window, block bootstrap | paired bootstrap ΔAUC |
+| H3 | Twin detectability is lower against an attack-condition reference than against a normal-operation reference | window, block bootstrap | paired bootstrap Δ|acc−0.5| |
+| H4 | Under attack, POSSUM keeps production continuity higher than no defence, with zero safety-limit violations | episode | Wilcoxon signed-rank; violations reported as counts |
+| H5 | False-positive cost of the graded machine (WATCHFUL first) is lower than direct escalation to COMPLIANT | benign engineering episode | Wilcoxon signed-rank |
+
+Effect sizes: paired differences with 95% bootstrap CIs (10,000 resamples) and rank-biserial r.
+Negative results are reported, not removed.
