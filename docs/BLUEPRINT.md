@@ -90,8 +90,8 @@ Out of scope: TCP/IP stack fingerprinting, firmware attacks, RF, insider operato
 All one-sided tests, family-wise Holm correction, α = 0.05.
 | ID | Statement | Unit | Test |
 |---|---|---|---|
-| H1 | POSSUM gives a higher disengagement-with-belief rate than (a) block and (b) honeypot redirect | attack episode, paired by scenario × seed | exact McNemar |
-| H2 | Discriminator AUC separating POSSUM death traces from genuine failure traces is lower than for a naive persona (connection drop) | trace window, block bootstrap | paired bootstrap ΔAUC |
+| H1 | POSSUM gives a higher disengagement-with-belief rate than B1 block, B4 physics-aware honeypot and B6 DRL orchestration | attack episode, paired by scenario × seed | exact McNemar |
+| H2 | Discriminator AUC separating POSSUM death traces from genuine failure traces is lower than for naive personas B7/B8 | trace window, block bootstrap | paired bootstrap ΔAUC |
 | H3 | Twin detectability is lower against an attack-condition reference than against a normal-operation reference | window, block bootstrap | paired bootstrap Δ|acc−0.5| |
 | H4 | Under attack, POSSUM keeps production continuity higher than no defence, with zero safety-limit violations | episode | Wilcoxon signed-rank; violations reported as counts |
 | H5 | False-positive cost of the graded machine (WATCHFUL first) is lower than direct escalation to COMPLIANT | benign engineering episode | Wilcoxon signed-rank |
@@ -118,16 +118,26 @@ D3 Failure-trace library (O2), recorded at the gateway against the real soft PLC
 - Splits are by recording session, never by window.
 Rule: held-out test sets are opened once, after protocol v1.0 is tagged.
 
-## 9. Baselines
+## 9. Baselines (10)
+Grouped by defence family. Every baseline runs the same Sentinel, so the only thing that changes is the response after detection.
+
+Response-free and blocking
 B0 No defence: the attack reaches the PLC.
 B1 Detect-and-block: the Sentinel drops malicious writes and the attacker sees exception 0x01.
-B2 Honeypot redirect: the attacker session is moved to a separate high-interaction decoy
-   with a fresh initial state, as in typical ICS honeynets.
-B3 Naive persona: on detection, the gateway closes the TCP connection and refuses new ones.
-B4 POSSUM without twin (replay persona): attacker reads come from a recorded window, not
-   the command-conditioned twin.
-POSSUM (full) is evaluated against all of these. B3 and B4 are the strongest reasonable
-alternatives and are the key comparisons for H1–H3.
+B2 Tarpit: responses are delayed more and more after detection (LaBrea-style), slowing the attacker without deceiving them.
+
+Lure-based (current deception practice)
+B3 Static honeypot redirect: the attacker session is moved to a low-interaction decoy (fixed register values, Conpot-style).
+B4 Physics-aware honeypot redirect: the attacker session is moved to a high-interaction decoy with a process simulation (HoneyICS-style).
+B5 LLM-emulated persona: protocol and process replies come from a language model (LLMPot-style), adapted to the soft PLC.
+B6 DRL deception orchestration: decoys are deployed by a reinforcement-learning policy (D3O-IIoT [prior work]).
+
+Feigned-failure variants (closest to POSSUM)
+B7 Naive death persona: on detection, the gateway closes the TCP connection and refuses new ones.
+B8 Static fault persona: on detection, every request immediately returns a fixed exception code (0x04), with no compliance phase and no timing logic.
+B9 Replay compliance persona: attacker reads come from a recorded normal window, not the command-conditioned twin, and are then followed by the death signature.
+
+Comparison roles: B1, B4 and B6 are the H1 comparators (block, lure, state of the art). B7 and B8 are the H2 comparators. B9 isolates the twin's contribution for H3. B5 and B6 are reimplemented from their published descriptions where no code is available, and are labelled as adaptations, not reproductions.
 
 ## 10. Ablations
 A1 Sentinel rules only (no anomaly score) and anomaly only (no rules).
