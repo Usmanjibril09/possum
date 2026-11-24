@@ -1,0 +1,85 @@
+# POSSUM configuration. All scripts read from here. Change values only with a DECISIONS.md entry.
+project: POSSUM
+version: 0.1
+
+paths:
+  data: data
+  traces: traces          # D3 (Failure-trace library)
+  results: results
+  logs: logs
+  hai: data/hai           # D2 (HAI dataset), downloaded later
+
+seeds:
+  training: [0, 1, 2, 3, 4]
+  classifier: [0, 1, 2, 3, 4]
+  generation: 2026
+
+network:
+  host: 127.0.0.1
+  plc_port: 5020           # real soft PLC
+  gateway_port: 5021       # POSSUM gateway (attacker-facing)
+  operator_port: 5022      # Resurrection Protocol (operator channel)
+
+plant:                     # D1 (Soft-PLC plant data): HAI-like boiler loop
+  sample_period_s: 1.0
+  # Holding-register map: name -> register address
+  commands:                # attacker-writable actuator demands (0-100 %)
+    PCV_D: 10              # pressure control valve demand
+    FCV_D: 11              # feedwater flow control valve demand
+    LCV_D: 12              # level control valve demand
+  setpoints:
+    LEVEL_SP: 20           # drum level setpoint (%)
+    PRESS_SP: 21           # drum pressure setpoint (bar x10)
+  responses:
+    LEVEL: 0               # drum level (%)
+    PRESS: 1               # drum pressure (bar x10)
+    FEED_FLOW: 2           # feedwater flow (L/min)
+    STEAM_FLOW: 3          # steam flow (kg/h /10)
+    TEMP: 4                # drum temperature (deg C)
+    PCV_POS: 5             # valve positions (%)
+    FCV_POS: 6
+    LCV_POS: 7
+    HEATER_PWR: 8          # heater power (%)
+    ALARM: 9               # alarm/trip register (bit flags)
+  safety_limits:           # trip limits; POSSUM must never let the real plant cross these
+    LEVEL: [10, 90]
+    PRESS: [0, 120]
+    TEMP: [0, 180]
+  noise:                   # sensor-noise model (lesson from prior work: avoid smooth signals)
+    white_std: 0.4
+    ar1_coeff: 0.85
+    quantisation: 1.0
+  regimes:                 # operating regimes; regime 4 is held out (unseen in training)
+    - {LEVEL_SP: 50, PRESS_SP: 80}
+    - {LEVEL_SP: 55, PRESS_SP: 85}
+    - {LEVEL_SP: 45, PRESS_SP: 75}
+    - {LEVEL_SP: 60, PRESS_SP: 90}
+    - {LEVEL_SP: 40, PRESS_SP: 95}
+  heldout_regime: 4
+
+generation:
+  normal_hours: 200
+  split: {train: 0.6, val: 0.2, test: 0.2}   # time-ordered, no shuffling
+  payload_variants: 10
+  benign_episodes: 50      # for H5 (False-positive cost)
+  episode_length_s: 900
+
+scenarios:                 # ATT&CK for ICS mapping
+  S1: {name: Setpoint manipulation,   attack: T0836, target: LEVEL_SP, effect: overflow}
+  S2: {name: Actuator forcing,        attack: T0855, target: FCV_D,    effect: overflow}
+  S3: {name: Control takeover,        attack: T0831, target: [PCV_D, FCV_D, LCV_D], effect: overpressure}
+  S4: {name: Logic overwrite,         attack: T0843, target: PRESS_SP, effect: overpressure}
+  S5: {name: Forced restart/shutdown, attack: T0816, target: ALARM,    effect: outage}
+
+failure_modes:             # D3 (Failure-trace library)
+  F1: {name: Process kill,     repeats: 30}
+  F2: {name: Hang,             repeats: 30}
+  F3: {name: Watchdog restart, repeats: 30}
+  F4: {name: Exception storm,  repeats: 30, codes: [4, 6]}
+  F5: {name: Link loss,        repeats: 30}
+  F6: {name: Process trip,     repeats: 30}
+  polling_patterns: [fast_0.2s, normal_1s, slow_5s]
+
+sentinel:                  # thresholds are placeholders until M4 (Protocol frozen)
+  theta_watchful: 0.4
+  theta_compliant: 0.8

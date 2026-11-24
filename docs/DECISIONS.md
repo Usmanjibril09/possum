@@ -2,3 +2,4 @@
 2026-11-24 Baselines expanded from 5 to 10 (B0-B9); H1/H2 comparators updated.
 2026-11-24 All codes annotated with full names; ablations renamed A1-A6 -> AB1-AB6 to avoid clash with attacker classes A1-A3.
 2026-11-24 Removed duplicated words in H1 comparator wording.
+2026-11-24 Added configs/config.yaml v0.1 (boiler plant, S1-S5 scenarios, F1-F6 failure modes).
