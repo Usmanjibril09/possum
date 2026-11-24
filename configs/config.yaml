@@ -102,3 +102,4 @@ possum:                    # M5 (Components integrated) part 1
   max_writes: 3                   # more writes per window -> WATCHFUL
   stealth_step: 2                 # AT5 (Stealthy attacker) setpoint step
   stealth_interval_s: 21          # AT5 seconds between steps
+  compliant_max_s: 300            # no limit crossed by then -> F3 (Watchdog restart), no recovery

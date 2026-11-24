@@ -12,7 +12,7 @@ def sentinel(fc, addr, vals):
     for i, v in enumerate(vals):
         a = addr + i
         if a == CTRL: c = max(c, 1.0)                                  # harness register
-        elif a in CMD: c = max(c, 0.9)                                 # direct actuator forcing
+        elif a in CMD or a == 9: c = max(c, 0.9)                                 # direct actuator forcing
         elif a in SP and not SP[a][0] <= v <= SP[a][1]: c = max(c, 0.9)  # unsafe setpoint
         elif a not in SP: c = max(c, 0.5)                              # write to unexpected register
     return c
@@ -22,6 +22,7 @@ class Persona:
     def go(s, new):
         print(f"[{time.strftime('%X')}] {s.state} -> {new}", flush=True); s.state, s.t = new, time.time()
     def tick(s):
+        return                       # timing now handled by choreographer()
         el = time.time() - s.t
         if s.state == "COMPLIANT" and el > P["compliant_s"]: s.go("DYING")
         elif s.state == "DYING" and el > P["dying_s"]: s.go("DEAD")
@@ -78,6 +79,7 @@ PER = Persona(); LOG = csv.writer(open("logs/possum_log.csv", "a", newline=""))
 
 async def handle(cr, cw):
     pr, pw = await asyncio.open_connection(N["host"], N["plc_port"])
+    CONNS.add(cw)
     try:
         while True:
             req = await cr.read(260)
@@ -85,10 +87,11 @@ async def handle(cr, cw):
             t_req = time.perf_counter(); PER.tick(); tid, uid, fc, addr, vals = parse(req); c = max(sentinel(fc, addr, vals), drift_check(fc, addr, vals))
             if PER.update(c): PER.twin = Twin(await snapshot(pr, pw, uid))
             st = PER.state; LOG.writerow([time.time(), st, fc, addr, vals, c])
-            if st == "DEAD": await asyncio.sleep(3600); continue           # feign F2 (Hang)
-            if st == "DYING":                                              # feign F4 (Exception storm)
+            if st == "COMPLIANT" and fc in (6, 16) and addr in (9, CTRL): kill("F3 (Watchdog restart), no recovery"); st = "DEAD"
+            if st == "DEAD": cw.transport.abort(); break           # feign F2 (Hang)
+            if st == "DYING_F4":                                              # feign F4 (Exception storm)
                 cw.write(reply(tid, uid, bytes([fc | 0x80, 4]))); await cw.drain(); continue
-            if st == "COMPLIANT":                                          # shadow mode
+            if st in ("COMPLIANT", "DYING"):                                          # shadow mode
                 if fc in (6, 16):
                     for i, v in enumerate(vals): PER.twin.write(addr + i, v)
                     pdu = req[7:12] if fc == 6 else req[7:12]
@@ -100,7 +103,26 @@ async def handle(cr, cw):
                 cw.write(reply(tid, uid, pdu)); await cw.drain(); continue
             pw.write(req); await pw.drain(); cw.write(await pr.read(260)); await cw.drain(); LAT.append(time.perf_counter() - t_req)
     except (ConnectionError, asyncio.IncompleteReadError): pass
-    finally: pw.close(); cw.close()
+    finally: CONNS.discard(cw); pw.close(); cw.close()
+
+CONNS, SERVER = set(), None
+def kill(sig):
+    """Feigned death: stop listening (new connections refused) and reset all open ones."""
+    PER.go("DEAD"); print(f"  death signature: {sig}", flush=True)
+    if SERVER: SERVER.close()
+    for w in list(CONNS): w.transport.abort()
+
+async def choreographer():
+    """Death Choreographer: twin-driven time of death, signature matched to the payload effect."""
+    while True:
+        await asyncio.sleep(0.25)
+        el = time.time() - PER.t
+        if PER.state == "COMPLIANT" and isinstance(PER.twin, Twin):
+            if PER.twin.regs.get(9, 0):                       # payload crossed a safety limit in the twin
+                PER.twin.b.trip = True; PER.go("DYING")       # F6 (Process trip): alarm set, still answering
+                print("  death signature: F6 (Process trip) -> F1 (Process kill)", flush=True)
+            elif el > P["compliant_max_s"]: kill("F3 (Watchdog restart), no recovery")
+        elif PER.state == "DYING" and el > P["dying_s"]: kill("F1 (Process kill)")
 
 async def twin_clock():
     while True:
@@ -108,10 +130,13 @@ async def twin_clock():
         if isinstance(PER.twin, Twin): PER.twin.advance()
 
 async def gateway():
-    asyncio.create_task(twin_clock())
+    asyncio.create_task(twin_clock()); asyncio.create_task(choreographer())
     srv = await asyncio.start_server(handle, N["host"], N["gateway_port"])
+    globals()["SERVER"] = srv
     print(f"POSSUM gateway {N['gateway_port']} -> PLC {N['plc_port']} | state NORMAL", flush=True)
-    await srv.serve_forever()
+    try: await srv.serve_forever()
+    except asyncio.CancelledError: pass
+    while True: await asyncio.sleep(3600)
 
 def attack():
     """Test attacker S1 (Setpoint manipulation): LEVEL_SP -> 85 via the gateway, then watch."""
@@ -247,6 +272,22 @@ def run_level(name):
     open("results/attack_runs.jsonl", "a").write(json.dumps(rec) + "\n")
     print(f"  RESULT: {outcome} | {why} | gateway state changes: {states}", flush=True)
 
+def death_demo():
+    """Overflow payload LEVEL_SP=98 -> twin trip F6 (Process trip) -> refused connections F1 (Process kill)."""
+    py, dn = sys.executable, subprocess.DEVNULL
+    subprocess.run(f"lsof -ti tcp:{N['plc_port']},{N['gateway_port']} | xargs kill -9", shell=True, stdout=dn, stderr=dn)
+    plc = subprocess.Popen([py, "src/data.py", "plc"], stdout=dn, stderr=dn); time.sleep(2)
+    gw = subprocess.Popen([py, "src/possum.py", "gateway"], stdout=open("logs/gw_death.txt", "w"),
+                          stderr=subprocess.STDOUT); time.sleep(2)
+    c = _cli(); _write(c, 20, 98); t0 = time.time(); print("write LEVEL_SP=98 (overflow payload)")
+    try:
+        while time.time() - t0 < 80:
+            o, r, ms = _read(c)
+            print(f"t={time.time()-t0:4.1f}s {o:9s} LEVEL={r[0] if r else '-'} ALARM={r[9] if r else '-'} {ms:.2f} ms", flush=True)
+            time.sleep(2)
+    finally: c.close(); gw.kill(); plc.kill(); gw.wait(); plc.wait()
+    print("--- gateway log ---\n" + open("logs/gw_death.txt").read())
+
 if __name__ == "__main__":
     {"gateway": lambda: asyncio.run(gateway()), "attack": attack,
-     "run": lambda: [run_level(x) for x in (sys.argv[2:] or list(ATK))]}[sys.argv[1]]()
+     "death": death_demo, "run": lambda: [run_level(x) for x in (sys.argv[2:] or list(ATK))]}[sys.argv[1]]()
