@@ -5,3 +5,4 @@
 2026-11-24 Added configs/config.yaml v0.1 (boiler plant, S1-S5 scenarios, F1-F6 failure modes).
 2026-11-24 data.py v0.1: 250 attack, 50 benign episodes, normal splits generated.
 2026-11-24 Failure-trace recorder added (data.py plc/traces). Smoke test (1 repeat) passed: F1-F6 distinct. Limits: F4 code 0x04 only; F5 simulated as PLC freeze, not a cable cut.
+2026-11-24 M3 (Plant, episodes and traces) complete: 540 failure-trace runs (F1-F6 x 3 patterns x 30), shares stable vs smoke test (max diff 0.01).

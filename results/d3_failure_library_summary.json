@@ -1,0 +1,80 @@
+{
+  "runs": 540,
+  "polls": 44080,
+  "outcome_share": {
+    "F1": {
+      "ConnectionException": 0.968,
+      "exception": 0.0,
+      "no_response": 0.016,
+      "ok": 0.016
+    },
+    "F2": {
+      "ConnectionException": 0.0,
+      "exception": 0.0,
+      "no_response": 0.955,
+      "ok": 0.045
+    },
+    "F3": {
+      "ConnectionException": 0.166,
+      "exception": 0.0,
+      "no_response": 0.017,
+      "ok": 0.818
+    },
+    "F4": {
+      "ConnectionException": 0.0,
+      "exception": 0.983,
+      "no_response": 0.0,
+      "ok": 0.017
+    },
+    "F5": {
+      "ConnectionException": 0.0,
+      "exception": 0.0,
+      "no_response": 0.239,
+      "ok": 0.761
+    },
+    "F6": {
+      "ConnectionException": 0.0,
+      "exception": 0.0,
+      "no_response": 0.0,
+      "ok": 1.0
+    }
+  },
+  "median_latency_ms": {
+    "F1": {
+      "ConnectionException": 0.47,
+      "exception": NaN,
+      "no_response": 0.41,
+      "ok": 0.82
+    },
+    "F2": {
+      "ConnectionException": NaN,
+      "exception": NaN,
+      "no_response": 1005.88,
+      "ok": 0.85
+    },
+    "F3": {
+      "ConnectionException": 0.54,
+      "exception": NaN,
+      "no_response": 0.42,
+      "ok": 1.32
+    },
+    "F4": {
+      "ConnectionException": NaN,
+      "exception": 2.02,
+      "no_response": NaN,
+      "ok": 0.84
+    },
+    "F5": {
+      "ConnectionException": NaN,
+      "exception": NaN,
+      "no_response": 1005.11,
+      "ok": 1.3
+    },
+    "F6": {
+      "ConnectionException": NaN,
+      "exception": NaN,
+      "no_response": NaN,
+      "ok": 0.96
+    }
+  }
+}
