@@ -123,6 +123,7 @@ def serve_plc():
     b = Boiler(np.random.default_rng(), C["plant"]["regimes"][0])
     async def loop():
         k = 0
+        st.setValues(3, 20, [int(b.sp['LEVEL_SP']), int(b.sp['PRESS_SP'])])
         while True:
             m = st.getValues(3, CTRL, 1)[0]
             if m:
@@ -134,6 +135,7 @@ def serve_plc():
                 if m == 5: time.sleep(TR["link_loss_s"])    # F5 (Link loss)
                 if m == 6: b.trip = True                    # F6 (Process trip)
             if k % 10 == 0:
+                ls, ps = st.getValues(3, 20, 2); b.sp.update(LEVEL_SP=ls, PRESS_SP=ps)
                 meas, _, dem = b.step()
                 st.setValues(3, 0, [int(np.clip(round(x), 0, 65535)) for x in meas])
                 st.setValues(3, 10, [int(dem[c]) for c in CMDS])

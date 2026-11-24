@@ -91,3 +91,8 @@ trace_recording:           # D3 (Failure-trace library) recording settings
   timeout_s: 1.0           # attacker client timeout
   restart_delay_s: 5       # F3 (Watchdog restart) reboot time
   link_loss_s: 15          # F5 (Link loss) freeze length
+
+possum:                    # M5 (Components integrated) part 1
+  safe_setpoints: {LEVEL_SP: [30, 70], PRESS_SP: [60, 100]}
+  compliant_s: 30          # placeholder time of death; twin-predicted at M6 (Models trained)
+  dying_s: 5
