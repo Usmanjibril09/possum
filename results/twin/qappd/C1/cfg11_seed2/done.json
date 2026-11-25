@@ -1,0 +1,32 @@
+{
+ "method": "C1",
+ "plant": "qappd",
+ "cfg": 11,
+ "hp": {
+  "hidden": 128,
+  "layers": 2,
+  "lr": 0.003
+ },
+ "seed": 2,
+ "epochs": 77,
+ "iterations": null,
+ "resumed_from": null,
+ "best_val_loss": 0.02342385233729339,
+ "val_fit": 87.33146422472758,
+ "kdev": null,
+ "val_fit_per_tag": {
+  "Current0": 88.99239827695537,
+  "Current1": 89.43969923057625,
+  "FilteredPitch": 83.98257723490501,
+  "FilteredYaw": 87.3600549405537,
+  "PitchDot": 81.76602438294228,
+  "YawDot": 84.0247751881223,
+  "Pitch": 83.83906233784802,
+  "Yaw": 87.34067981964563,
+  "CalcPitch": 81.49633527479006,
+  "MotorSpeed0": 96.01208502916532,
+  "MotorSpeed1": 96.39241475649958
+ },
+ "n_params": 305163,
+ "seconds": 99.0
+}

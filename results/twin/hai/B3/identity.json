@@ -1,0 +1,272 @@
+{
+ "method": "B3",
+ "hp": {
+  "delays": [
+   0,
+   1,
+   2,
+   5,
+   10
+  ],
+  "max_eval": 512
+ },
+ "seed": null,
+ "training": {
+  "seed_select": 0,
+  "seeds_final": [
+   1,
+   2,
+   3,
+   4
+  ],
+  "grid_size": 12,
+  "batch": 256,
+  "max_epochs": 200,
+  "patience": 10,
+  "hai": {
+   "files_train": [
+    "hai-train1",
+    "hai-train2",
+    "hai-train3"
+   ],
+   "files_val": [
+    "hai-train4"
+   ],
+   "edge_files": [
+    "hai-train4"
+   ],
+   "edge_rows": 600,
+   "warm": 60,
+   "horizon": 300,
+   "stride": 180
+  },
+  "qappd": {
+   "files_train": [
+    "train_1",
+    "train_2",
+    "train_3",
+    "train_4",
+    "train_5",
+    "train_6"
+   ],
+   "files_val": [
+    "train_7",
+    "train_8"
+   ],
+   "edge_files": [],
+   "edge_rows": 0,
+   "warm": 100,
+   "horizon": 500,
+   "stride": 300
+  },
+  "grid": {
+   "C1": {
+    "hidden": [
+     32,
+     64,
+     128
+    ],
+    "layers": [
+     1,
+     2
+    ],
+    "lr": [
+     0.001,
+     0.003
+    ]
+   },
+   "B2": {
+    "na": [
+     1,
+     2,
+     3,
+     5
+    ],
+    "nb": [
+     1,
+     5,
+     10
+    ]
+   },
+   "B4": {
+    "hidden": [
+     32,
+     64,
+     128
+    ],
+    "layers": [
+     1,
+     2
+    ],
+    "lr": [
+     0.001,
+     0.003
+    ]
+   },
+   "B5": {
+    "hidden": [
+     32,
+     64,
+     128
+    ],
+    "noise": [
+     8,
+     16
+    ],
+    "lr": [
+     0.0001,
+     0.0005
+    ]
+   },
+   "B6": {
+    "latent": [
+     8,
+     16,
+     32
+    ],
+    "hidden": [
+     64,
+     128
+    ],
+    "lr": [
+     0.0001,
+     0.0005
+    ]
+   },
+   "B7": {
+    "hidden": [
+     24,
+     48,
+     96
+    ],
+    "layers": [
+     2,
+     3
+    ],
+    "lr": [
+     0.001,
+     0.0005
+    ]
+   },
+   "B8": {
+    "d_model": [
+     32,
+     64,
+     128
+    ],
+    "layers": [
+     1,
+     2
+    ],
+    "lr": [
+     0.001,
+     0.0003
+    ]
+   },
+   "B9": {
+    "hidden": [
+     32,
+     64,
+     128
+    ],
+    "layers": [
+     1,
+     2
+    ],
+    "lr": [
+     0.001,
+     0.003
+    ]
+   }
+  },
+  "smoke": {
+   "max_windows": 64,
+   "max_epochs": 2,
+   "grid": 2,
+   "seeds": 2,
+   "gan_iters": 4,
+   "ckpt_every": 2,
+   "kdev_epochs": 2
+  },
+  "micro": {
+   "B8": 64
+  },
+  "gan": {
+   "iters": 2000,
+   "ckpt_every": 200
+  },
+  "kdev": {
+   "epochs": 20,
+   "lr": 0.001,
+   "batch": 128
+  },
+  "b3": {
+   "hai_delays": [
+    0,
+    1,
+    2,
+    5,
+    10
+   ],
+   "qappd_delays": [
+    0,
+    1,
+    2,
+    5,
+    10
+   ],
+   "max_eval": 512
+  },
+  "c2": {
+   "exclude": [
+    "P1_PCV02Z"
+   ],
+   "valve_range": [
+    0.0,
+    100.0
+   ],
+   "clip_nonvalve": true,
+   "c3_frac": 0.05
+  }
+ },
+ "data": "9b9c90a2e5cf7eb08b7de2bc3a8ddfd5c0692406dd7d44c30ab63a75135e046a",
+ "files": {
+  "hai-train1": {
+   "part": "train",
+   "split": "train",
+   "rows": 280800,
+   "sha256": "7c8bbd60b4e00263ec9dc0047a2bc28a0888ab413af61fc435f2795831ea4e98",
+   "windows": 1559
+  },
+  "hai-train2": {
+   "part": "train",
+   "split": "train",
+   "rows": 291600,
+   "sha256": "f0dc43aeaf58a4ed07285d17717cd53c1e472eb2b41ea494ca3fac132ac5a299",
+   "windows": 1619
+  },
+  "hai-train3": {
+   "part": "train",
+   "split": "train",
+   "rows": 126000,
+   "sha256": "548562732ba9945bcacacd780bd1d25780b8f920f399d87e2ff1752728649a19",
+   "windows": 699
+  },
+  "hai-train4": {
+   "part": "val",
+   "split": "val",
+   "rows": 198000,
+   "sha256": "6794caa17eb6749914d03c8af5fc51b9bf26a12e61e196797c3a589b56d8e90c",
+   "windows": 1091
+  }
+ },
+ "code": "7e2b25395dbbc9f1e84371878b7529166c743908e821749b1e19f4f658673344",
+ "dimensions": [
+  5,
+  3,
+  18,
+  60
+ ],
+ "numpy": "2.1.3",
+ "torch": "2.11.0+cu130"
+}

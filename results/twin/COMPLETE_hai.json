@@ -1,0 +1,41 @@
+{
+ "smoke": false,
+ "provenance": {
+  "commit": "48b3f36156099ebd2d5de6b3044b92d7d0a754df+snapshot-1aa53fbc93cb",
+  "dirty": false,
+  "config_sha12": "59a11b235108",
+  "argv": [
+   "scripts/02_train.py",
+   "--plant",
+   "hai",
+   "--device",
+   "cuda",
+   "--hours",
+   "7.981675975040278",
+   "--out",
+   "/kaggle/working/phase2"
+  ],
+  "smoke": false,
+  "device": "cuda",
+  "gpu": "Tesla T4",
+  "python": "3.13.16",
+  "numpy": "2.1.3",
+  "torch": "2.11.0+cu130",
+  "platform": "Linux-6.18.55+-x86_64-with-glibc2.39",
+  "threads": 4,
+  "started": "2026-11-03 17:43:07"
+ },
+ "methods": [
+  "C1",
+  "A3",
+  "B1",
+  "B2",
+  "B3",
+  "B4",
+  "B5",
+  "B6",
+  "B7",
+  "B8",
+  "B9"
+ ]
+}

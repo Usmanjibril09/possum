@@ -1,0 +1,133 @@
+{
+ "criterion": "K-dev score, seed 0",
+ "kdev": [
+  {
+   "score": 0.301369845867157,
+   "accuracy": 0.801369845867157,
+   "train_pairs": 871,
+   "eval_pairs": 219,
+   "purged": 1,
+   "seed": 1729,
+   "epochs": 20
+  },
+  {
+   "score": 0.07990866899490356,
+   "accuracy": 0.5799086689949036,
+   "train_pairs": 871,
+   "eval_pairs": 219,
+   "purged": 1,
+   "seed": 1729,
+   "epochs": 20
+  },
+  {
+   "score": 0.09589040279388428,
+   "accuracy": 0.5958904027938843,
+   "train_pairs": 871,
+   "eval_pairs": 219,
+   "purged": 1,
+   "seed": 1729,
+   "epochs": 20
+  },
+  {
+   "score": 0.10273975133895874,
+   "accuracy": 0.6027397513389587,
+   "train_pairs": 871,
+   "eval_pairs": 219,
+   "purged": 1,
+   "seed": 1729,
+   "epochs": 20
+  },
+  {
+   "score": 0.189497709274292,
+   "accuracy": 0.689497709274292,
+   "train_pairs": 871,
+   "eval_pairs": 219,
+   "purged": 1,
+   "seed": 1729,
+   "epochs": 20
+  },
+  {
+   "score": 0.03881275653839111,
+   "accuracy": 0.5388127565383911,
+   "train_pairs": 871,
+   "eval_pairs": 219,
+   "purged": 1,
+   "seed": 1729,
+   "epochs": 20
+  },
+  {
+   "score": 0.20319634675979614,
+   "accuracy": 0.7031963467597961,
+   "train_pairs": 871,
+   "eval_pairs": 219,
+   "purged": 1,
+   "seed": 1729,
+   "epochs": 20
+  },
+  {
+   "score": 0.08447486162185669,
+   "accuracy": 0.5844748616218567,
+   "train_pairs": 871,
+   "eval_pairs": 219,
+   "purged": 1,
+   "seed": 1729,
+   "epochs": 20
+  },
+  {
+   "score": 0.12328767776489258,
+   "accuracy": 0.6232876777648926,
+   "train_pairs": 871,
+   "eval_pairs": 219,
+   "purged": 1,
+   "seed": 1729,
+   "epochs": 20
+  },
+  {
+   "score": 0.13013696670532227,
+   "accuracy": 0.6301369667053223,
+   "train_pairs": 871,
+   "eval_pairs": 219,
+   "purged": 1,
+   "seed": 1729,
+   "epochs": 20
+  },
+  {
+   "score": 0.11415523290634155,
+   "accuracy": 0.6141552329063416,
+   "train_pairs": 871,
+   "eval_pairs": 219,
+   "purged": 1,
+   "seed": 1729,
+   "epochs": 20
+  },
+  {
+   "score": 0.14611870050430298,
+   "accuracy": 0.646118700504303,
+   "train_pairs": 871,
+   "eval_pairs": 219,
+   "purged": 1,
+   "seed": 1729,
+   "epochs": 20
+  }
+ ],
+ "val_fit": [
+  -12.02977069024723,
+  -50.06080841074593,
+  -33.449013477051054,
+  -44.24068090939306,
+  -13.727247150538089,
+  -54.7750042474582,
+  -13.587718976827027,
+  -34.496897947386884,
+  -7.943313625901928,
+  -31.65091282012896,
+  -13.354940205788516,
+  -36.123343218860164
+ ],
+ "best": 5,
+ "hp": {
+  "latent": 16,
+  "hidden": 64,
+  "lr": 0.0005
+ }
+}

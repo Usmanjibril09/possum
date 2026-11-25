@@ -1,0 +1,133 @@
+{
+ "criterion": "K-dev score, seed 0",
+ "kdev": [
+  {
+   "score": 0.5,
+   "accuracy": 1.0,
+   "train_pairs": 967,
+   "eval_pairs": 242,
+   "purged": 1,
+   "seed": 1729,
+   "epochs": 20
+  },
+  {
+   "score": 0.4834710955619812,
+   "accuracy": 0.9834710955619812,
+   "train_pairs": 967,
+   "eval_pairs": 242,
+   "purged": 1,
+   "seed": 1729,
+   "epochs": 20
+  },
+  {
+   "score": 0.49793386459350586,
+   "accuracy": 0.9979338645935059,
+   "train_pairs": 967,
+   "eval_pairs": 242,
+   "purged": 1,
+   "seed": 1729,
+   "epochs": 20
+  },
+  {
+   "score": 0.4876033067703247,
+   "accuracy": 0.9876033067703247,
+   "train_pairs": 967,
+   "eval_pairs": 242,
+   "purged": 1,
+   "seed": 1729,
+   "epochs": 20
+  },
+  {
+   "score": 0.5,
+   "accuracy": 1.0,
+   "train_pairs": 967,
+   "eval_pairs": 242,
+   "purged": 1,
+   "seed": 1729,
+   "epochs": 20
+  },
+  {
+   "score": 0.4876033067703247,
+   "accuracy": 0.9876033067703247,
+   "train_pairs": 967,
+   "eval_pairs": 242,
+   "purged": 1,
+   "seed": 1729,
+   "epochs": 20
+  },
+  {
+   "score": 0.49793386459350586,
+   "accuracy": 0.9979338645935059,
+   "train_pairs": 967,
+   "eval_pairs": 242,
+   "purged": 1,
+   "seed": 1729,
+   "epochs": 20
+  },
+  {
+   "score": 0.4958677887916565,
+   "accuracy": 0.9958677887916565,
+   "train_pairs": 967,
+   "eval_pairs": 242,
+   "purged": 1,
+   "seed": 1729,
+   "epochs": 20
+  },
+  {
+   "score": 0.5,
+   "accuracy": 1.0,
+   "train_pairs": 967,
+   "eval_pairs": 242,
+   "purged": 1,
+   "seed": 1729,
+   "epochs": 20
+  },
+  {
+   "score": 0.4917355179786682,
+   "accuracy": 0.9917355179786682,
+   "train_pairs": 967,
+   "eval_pairs": 242,
+   "purged": 1,
+   "seed": 1729,
+   "epochs": 20
+  },
+  {
+   "score": 0.49793386459350586,
+   "accuracy": 0.9979338645935059,
+   "train_pairs": 967,
+   "eval_pairs": 242,
+   "purged": 1,
+   "seed": 1729,
+   "epochs": 20
+  },
+  {
+   "score": 0.4876033067703247,
+   "accuracy": 0.9876033067703247,
+   "train_pairs": 967,
+   "eval_pairs": 242,
+   "purged": 1,
+   "seed": 1729,
+   "epochs": 20
+  }
+ ],
+ "val_fit": [
+  -15.223331620035298,
+  -25.881478529443992,
+  -27.147933842345925,
+  -27.310446225929226,
+  -13.52885068017626,
+  -40.16280302788305,
+  -20.470932825798062,
+  -32.983654468021264,
+  -4.487760146309525,
+  -44.343942225626265,
+  -14.172686804747174,
+  -36.59422620171624
+ ],
+ "best": 1,
+ "hp": {
+  "latent": 8,
+  "hidden": 64,
+  "lr": 0.0005
+ }
+}
