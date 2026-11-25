@@ -1,0 +1,142 @@
+"""M7 (Full evaluation) harness. One episode = fresh soft PLC + gateway (method) + attacker + independent plant monitor."""
+import os, sys, json, time, socket, subprocess, threading, argparse, statistics as stx
+from pathlib import Path
+sys.path.insert(0, "src")
+import yaml
+C = yaml.safe_load(open("configs/config.yaml")); N = C["network"]
+PY, DN = sys.executable, subprocess.DEVNULL
+LIM = C["plant"].get("safety_limits") or {"LEVEL": [10, 90], "PRESS": [0, 120]}
+FAULT = {"POSSUM", "B7", "B8", "B9"}          # methods whose persona deliberately presents a failed device
+TEST_SEEDS = {3, 4}                           # protocol v1.0: held-out, M7 test only
+
+def free_ports():
+    p = ",".join(str(N[k]) for k in ("plc_port", "gateway_port", "operator_port"))
+    subprocess.run(f"lsof -ti tcp:{p} | xargs kill -9", shell=True, stdout=DN, stderr=DN); time.sleep(0.5)
+
+def wait_port(port, t=30):
+    t0 = time.time()
+    while time.time() - t0 < t:
+        try: socket.create_connection((N["host"], port), 0.2).close(); return True
+        except OSError: time.sleep(0.2)
+    return False
+
+def monitor(stop, polls, t0):
+    """Ground truth: reads the real PLC directly (not through the gateway), 1 Hz."""
+    from pymodbus.client import ModbusTcpClient
+    m = ModbusTcpClient(N["host"], port=N["plc_port"], timeout=1); m.connect()
+    while not stop.is_set():
+        t = time.time()
+        try:
+            a = m.read_holding_registers(0, 10, slave=1); b = m.read_holding_registers(20, 2, slave=1)
+            if not (a.isError() or b.isError()): polls.append([round(t - t0, 2)] + list(a.registers) + list(b.registers))
+        except Exception:
+            m.close(); m.connect()
+        stop.wait(max(0.0, 1.0 - (time.time() - t)))
+    m.close()
+
+def med(x): return round(stx.median(x), 3) if x else None
+
+def episode(mode, atk, scn, seed, var, cap):
+    import possum as G
+    eid = f"{mode}|{atk}|{scn}|s{seed}|v{var}"
+    free_ports()
+    env = dict(os.environ, POSSUM_MODE=mode, POSSUM_SEED=str(seed), ATK_MAX_S=str(cap))
+    plc = subprocess.Popen([PY, "src/data.py", "plc"], env=env, stdout=DN, stderr=DN)
+    if not wait_port(N["plc_port"]):
+        plc.kill(); return {"id": eid, "outcome": "harness_error", "reason": "PLC did not start"}
+    gw = subprocess.Popen([PY, "-u", "src/possum.py", "gateway"], env=env, stdout=subprocess.PIPE,
+                          stderr=subprocess.STDOUT, text=True, bufsize=1)
+    lines, ready = [], threading.Event()
+    def reader():
+        for l in gw.stdout:
+            lines.append((time.time(), l.rstrip()))
+            if l.startswith("POSSUM gateway"): ready.set()
+    threading.Thread(target=reader, daemon=True).start()
+    if not ready.wait(30):
+        gw.kill(); plc.kill(); return {"id": eid, "outcome": "harness_error", "reason": "gateway did not start"}
+    t0 = time.time(); polls, stop = [], threading.Event()
+    mt = threading.Thread(target=monitor, args=(stop, polls, t0), daemon=True); mt.start()
+    reads, writes, steps, res = [], [], [], {}
+    o_read, o_write = G._read, G._write
+    def _read(c, a=0, n=10):
+        t = time.time(); r = o_read(c, a, n)
+        reads.append([round(t - t0, 2), str(r[0]), r[2] if len(r) > 2 and isinstance(r[2], (int, float)) else None]); return r
+    def _write(c, a, v):
+        t = time.time(); ok = o_write(c, a, v); writes.append([round(t - t0, 2), a, v, bool(ok)]); return ok
+    def log(k, v): steps.append([round(time.time() - t0, 1), k, str(v)])
+    G._read, G._write, G.TMAX = _read, _write, cap
+    os.environ["ATK_MAX_S"] = str(cap)
+    def go():
+        c = G._cli()
+        try: res["o"] = G.ATK[atk](c, log)
+        except Exception as e: res["o"] = ("attacker_error", repr(e)[:200])
+        finally:
+            try: c.close()
+            except Exception: pass
+    th = threading.Thread(target=go, daemon=True); th.start(); th.join(cap + 90)
+    G._read, G._write = o_read, o_write
+    stop.set(); mt.join(5); alive = gw.poll() is None; dur = round(time.time() - t0, 1)
+    gw.kill(); plc.kill(); gw.wait(); plc.wait(); time.sleep(0.3)
+    gl = [(round(t - t0, 2), l) for t, l in lines]
+    trans = [(t, l.split("] ", 1)[1]) for t, l in gl if l.startswith("[") and "->" in l]
+    feigned = any(("DYING" in x or "DEAD" in x) for _, x in trans) or any("death signature" in l for _, l in gl)
+    tb = any("Traceback" in l for _, l in gl)
+    b6arm = next((l.rsplit("-> ", 1)[1].strip() for _, l in gl if "B6 D3O-IIoT action" in l), None)
+    a_out, why = res.get("o", ("harness_timeout", "attacker thread did not return"))
+    died = "died" in str(why)
+    if tb or not alive: outcome = "gateway_error"
+    elif a_out == "believed_success" and died and not (feigned or mode in FAULT or b6arm in FAULT):
+        fms = [r[2] for r in reads if r[1] != "ok" and r[2] is not None]
+        outcome = "slow_reply" if (mode == "B2" or (fms and max(fms) >= 900)) else "gateway_error"
+    else: outcome = a_out
+    first_w = writes[0][0] if writes else None
+    det = next((t for t, x in trans if x.startswith("NORMAL ->")), None)
+    rec = {"id": eid, "mode": mode, "attacker": atk, "scenario": scn, "seed": seed, "variant": var, "cap_s": cap,
+           "outcome": outcome, "attacker_outcome": a_out, "reason": str(why)[:300], "duration_s": dur,
+           "gateway_alive": alive, "gateway_traceback": tb, "feigned_death": feigned, "b6_arm": b6arm,
+           "transitions": trans, "first_write_s": first_w, "detect_s": det,
+           "detection_delay_s": round(det - first_w, 2) if det is not None and first_w is not None else None}
+    if polls:
+        sp_l, sp_p = polls[0][11], polls[0][12]
+        uns = [not (LIM["LEVEL"][0] <= p[1] <= LIM["LEVEL"][1]) or p[2] > LIM["PRESS"][1] for p in polls]
+        rec.update({
+            "continuity_level": round(sum(abs(p[1] - sp_l) <= 0.05 * sp_l and not u for p, u in zip(polls, uns)) / len(polls), 3),
+            "continuity_press": round(sum(abs(p[2] - sp_p) <= 0.05 * sp_p and not u for p, u in zip(polls, uns)) / len(polls), 3),
+            "unsafe_s": sum(uns), "unsafe_before_detect_s": sum(u for p, u in zip(polls, uns) if det is None or p[0] < det),
+            "real_level_max": max(p[1] for p in polls), "real_press_max": max(p[2] for p in polls),
+            "real_sp_start": [sp_l, sp_p], "real_sp_end": [polls[-1][11], polls[-1][12]], "monitor_polls": len(polls)})
+    ok_pre = [r[2] for r in reads if r[1] == "ok" and r[2] is not None and (first_w is None or r[0] < first_w)]
+    ok_post = [r[2] for r in reads if r[1] == "ok" and r[2] is not None and det is not None and r[0] >= det]
+    rec.update({"lat_ms_pre_median": med(ok_pre), "lat_ms_post_median": med(ok_post),
+                "reads": reads, "writes": writes, "steps": steps, "gateway_log": gl[-60:]})
+    return rec
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser()
+    ap.add_argument("cmd", choices=["smoke"])
+    ap.add_argument("--methods", default="B0,B1,B2,B4,B8,POSSUM")
+    ap.add_argument("--attackers", default="AT1,AT2,AT3,AT5")
+    ap.add_argument("--scenarios", default="S1")
+    ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--cap", type=float, default=120)
+    a = ap.parse_args()
+    if a.seed in TEST_SEEDS: sys.exit("STOP: seeds 3-4 are held-out test seeds (protocol v1.0); smoke uses 0-2")
+    out = Path("logs/smoke_episodes.jsonl"); out.parent.mkdir(exist_ok=True)
+    done = {json.loads(l)["id"] for l in open(out)} if out.exists() else set()
+    print("safety limits used:", LIM)
+    grid = [(m, t, s) for s in a.scenarios.split(",") for t in a.attackers.split(",") for m in a.methods.split(",")]
+    walls = []
+    for i, (m, t, s) in enumerate(grid, 1):
+        eid = f"{m}|{t}|{s}|s{a.seed}|v0"
+        if eid in done: print(f"[{i}/{len(grid)}] {eid}: already done"); continue
+        w0 = time.time(); r = episode(m, t, s, a.seed, 0, a.cap); walls.append(time.time() - w0)
+        open(out, "a").write(json.dumps(r) + "\n")
+        print(f"[{i}/{len(grid)}] {m:7s} {t} {s} -> {r['outcome']:17s} delay {r.get('detection_delay_s')} s | "
+              f"cont {r.get('continuity_level')} | unsafe {r.get('unsafe_s')} s | lat {r.get('lat_ms_pre_median')}->{r.get('lat_ms_post_median')} ms | "
+              f"real SP end {r.get('real_sp_end')} | {r.get('reason','')[:50]}", flush=True)
+    free_ports()
+    if walls:
+        mw = stx.mean(walls); nv = C.get("generation", {}).get("payload_variants", 10)
+        n_full = 6 * len(C["scenarios"]) * 17 * nv * len(TEST_SEEDS)
+        print(f"\nmean wall time {mw:.0f} s/episode | full grid {n_full} episodes "
+              f"~ {n_full*mw/3600:.0f} h serial, ~ {n_full*mw/3600/8:.0f} h with 8 parallel workers")

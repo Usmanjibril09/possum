@@ -123,7 +123,7 @@ def serve_plc():
             return super().getValues(fc, a, count)
     st = Ctx(hr=ModbusSequentialDataBlock(0, [0] * 256))
     ctx = ModbusServerContext(slaves=st, single=True)
-    b = Boiler(np.random.default_rng(), C["plant"]["regimes"][0])
+    b = Boiler(np.random.default_rng(int(os.environ.get("POSSUM_SEED", 0))), C["plant"]["regimes"][0])
     async def loop():
         k = 0
         st.setValues(3, 20, [int(b.sp['LEVEL_SP']), int(b.sp['PRESS_SP'])])

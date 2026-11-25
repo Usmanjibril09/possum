@@ -55,7 +55,7 @@ class Twin:
     """Live physics twin (interim; replaced by Consistent Decoy at M6 (Models trained))."""
     def __init__(s, snap):
         import numpy as np; from data import Boiler
-        s.b = Boiler(np.random.default_rng(), {"LEVEL_SP": snap.get(20, 50), "PRESS_SP": snap.get(21, 80)})
+        s.b = Boiler(np.random.default_rng(int(os.environ.get("POSSUM_SEED", 0))), {"LEVEL_SP": snap.get(20, 50), "PRESS_SP": snap.get(21, 80)})
         s.b.level, s.b.press = float(snap.get(0, 50)), float(snap.get(1, 80))
         s.regs, s.t = dict(snap), time.time()
         s.cmd = {v: k for k, v in C["plant"]["commands"].items()}
@@ -73,7 +73,8 @@ class Twin:
     def read(s, a):
         return s.regs.get(a, 0)
 
-import random
+import os, random
+random.seed(int(os.environ.get("POSSUM_SEED", 0)))
 LAT = []
 import os
 MODE = os.environ.get("POSSUM_MODE", "POSSUM")
