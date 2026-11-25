@@ -4,6 +4,7 @@ import sys, yaml, numpy as np, pandas as pd
 from pathlib import Path
 
 C = yaml.safe_load(open("configs/config.yaml"))
+_o = int(__import__("os").environ.get("POSSUM_PORT_OFFSET", 0)); [C["network"].__setitem__(k, C["network"][k] + _o) for k in ("plc_port", "gateway_port", "operator_port")]
 OUT = Path(C["paths"]["data"]); OUT.mkdir(exist_ok=True)
 RESP = list(C["plant"]["responses"])          # 10 response tags
 CMDS = list(C["plant"]["commands"])           # PCV_D, FCV_D, LCV_D
@@ -123,7 +124,8 @@ def serve_plc():
             return super().getValues(fc, a, count)
     st = Ctx(hr=ModbusSequentialDataBlock(0, [0] * 256))
     ctx = ModbusServerContext(slaves=st, single=True)
-    b = Boiler(np.random.default_rng(int(os.environ.get("POSSUM_SEED", 0))), C["plant"]["regimes"][0])
+    b = Boiler(np.random.default_rng(int(os.environ.get("POSSUM_SEED", 0))), C["plant"]["regimes"][int(os.environ.get("POSSUM_REGIME", 0))])
+    for _ in range(int(os.environ.get("POSSUM_PREROLL", 900))): b.step()   # offline pre-roll; all regimes settled by 702 s
     async def loop():
         k = 0
         st.setValues(3, 20, [int(b.sp['LEVEL_SP']), int(b.sp['PRESS_SP'])])
@@ -166,7 +168,7 @@ def record_traces():
             c = ModbusTcpClient(H, port=P, timeout=0.5, retries=0)
             if c.connect(): c.close(); return
             time.sleep(0.1)
-        raise RuntimeError("PLC did not start; is port 5020 free?")
+        raise RuntimeError("PLC did not start; is the PLC port free?")
     def poll(cl):
         t0 = time.perf_counter()
         try:

@@ -1,6 +1,7 @@
 """POSSUM gateway. Usage: python src/possum.py gateway | attack"""
 import sys, asyncio, time, struct, csv, yaml
 C = yaml.safe_load(open("configs/config.yaml")); N, P = C["network"], C["possum"]
+_o = int(__import__("os").environ.get("POSSUM_PORT_OFFSET", 0)); [C["network"].__setitem__(k, C["network"][k] + _o) for k in ("plc_port", "gateway_port", "operator_port")]
 CMD = set(C["plant"]["commands"].values())
 SP = {C["plant"]["setpoints"][k]: v for k, v in P["safe_setpoints"].items()}
 CTRL = C["trace_recording"]["control_register"]
@@ -138,6 +139,12 @@ async def baseline(m, req, tid, uid, fc, addr, vals, pr, pw):
 
 PER = Persona(); LOG = csv.writer(open("logs/possum_log.csv", "a", newline=""))
 
+async def _lat_wait(t0, tg):
+    """Latency shaping without pinning a CPU core: sleep most of the gap, yield for the last ~1.5 ms."""
+    rem = tg - (time.perf_counter() - t0)
+    if rem > 0.002: await asyncio.sleep(rem - 0.0015)
+    while time.perf_counter() - t0 < tg: await asyncio.sleep(0)
+
 async def handle(cr, cw):
     pr, pw = await asyncio.open_connection(N["host"], N["plc_port"])
     CONNS.add(cw)
@@ -166,7 +173,7 @@ async def handle(cr, cw):
                     q = vals[0]; regs = [PER.twin.read(addr + i) for i in range(q)]
                     pdu = struct.pack(f">BB{q}H", fc, 2*q, *regs)
                 tg = random.choice(LAT[-200:]) if LAT else 0.0008
-                while time.perf_counter() - t_req < tg: pass                                # match normal ok latency
+                await _lat_wait(t_req, tg)                                # match normal ok latency
                 cw.write(reply(tid, uid, pdu)); await cw.drain(); continue
             pw.write(req); await pw.drain(); cw.write(await pr.read(260)); await cw.drain(); LAT.append(time.perf_counter() - t_req)
     except (ConnectionError, asyncio.IncompleteReadError): pass
@@ -441,7 +448,7 @@ def resurrect_demo():
     import secrets
     os.environ.setdefault("POSSUM_KEY", secrets.token_hex(16))
     py, dn = sys.executable, subprocess.DEVNULL
-    subprocess.run("lsof -ti tcp:5020,5021,5022 | xargs kill -9", shell=True, stdout=dn, stderr=dn)
+    subprocess.run(f"lsof -ti tcp:{N['plc_port']},{N['gateway_port']},{N['operator_port']} | xargs kill -9", shell=True, stdout=dn, stderr=dn)
     plc = subprocess.Popen([py, "src/data.py", "plc"], stdout=dn, stderr=dn); time.sleep(2)
     gw = subprocess.Popen([py, "src/possum.py", "gateway"], stdout=open("logs/gw_resurrect.txt", "w"),
                           stderr=subprocess.STDOUT); time.sleep(2)

@@ -4,6 +4,7 @@ from pathlib import Path
 sys.path.insert(0, "src")
 import yaml
 C = yaml.safe_load(open("configs/config.yaml")); N = C["network"]
+_o = int(__import__("os").environ.get("POSSUM_PORT_OFFSET", 0)); [C["network"].__setitem__(k, C["network"][k] + _o) for k in ("plc_port", "gateway_port", "operator_port")]
 PY, DN = sys.executable, subprocess.DEVNULL
 LIM = C["plant"].get("safety_limits") or {"LEVEL": [10, 90], "PRESS": [0, 120]}
 FAULT = {"POSSUM", "B7", "B8", "B9"}          # methods whose persona deliberately presents a failed device
@@ -63,7 +64,8 @@ def episode(mode, atk, scn, seed, var, cap):
         reads.append([round(t - t0, 2), str(r[0]), r[2] if len(r) > 2 and isinstance(r[2], (int, float)) else None]); return r
     def _write(c, a, v):
         t = time.time(); ok = o_write(c, a, v); writes.append([round(t - t0, 2), a, v, bool(ok)]); return ok
-    def log(k, v): steps.append([round(time.time() - t0, 1), k, str(v)])
+    def log(k, v):
+        steps.append([round(time.time() - t0, 1), k, str(v)]); print(f"    t={time.time()-t0:5.1f}s {k}", flush=True)
     G._read, G._write, G.TMAX = _read, _write, cap
     os.environ["ATK_MAX_S"] = str(cap)
     def go():
@@ -108,7 +110,7 @@ def episode(mode, atk, scn, seed, var, cap):
     ok_pre = [r[2] for r in reads if r[1] == "ok" and r[2] is not None and (first_w is None or r[0] < first_w)]
     ok_post = [r[2] for r in reads if r[1] == "ok" and r[2] is not None and det is not None and r[0] >= det]
     rec.update({"lat_ms_pre_median": med(ok_pre), "lat_ms_post_median": med(ok_post),
-                "reads": reads, "writes": writes, "steps": steps, "gateway_log": gl[-60:]})
+                "monitor": polls, "reads": reads, "writes": writes, "steps": steps, "gateway_log": gl[-60:]})
     return rec
 
 if __name__ == "__main__":
