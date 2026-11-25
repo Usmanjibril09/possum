@@ -11,3 +11,4 @@ results/twin/**/ckpt.pt
 logs/*.txt
 logs/*.jsonl
 logs/*.log
+logs/*.csv

@@ -110,3 +110,16 @@ at4:                       # AT4 (LLM-driven attacker)
   key_env: AT4_API_KEY     # key read from environment, never stored in git
   max_turns: 20
   temperature: 0
+
+b6_d3o:                    # B6 (DRL deception orchestration): Python port of D3O-IIoT
+  w: [0.70, 0.20, 0.06, 0.04]
+  episodes: 200
+  steps: 200
+  lr: 0.0001
+  buffer: 150000
+  batch: 64
+  gamma: 0.99              # ASSUMED (not stated in paper)
+  tau: 0.001
+  eps: [1.0, 0.08, 0.995]
+  seed: 42
+  eval_episodes: 75
