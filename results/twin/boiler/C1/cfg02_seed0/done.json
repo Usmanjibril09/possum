@@ -1,0 +1,30 @@
+{
+ "method": "C1",
+ "plant": "boiler",
+ "cfg": 2,
+ "hp": {
+  "hidden": 32,
+  "layers": 2,
+  "lr": 0.001
+ },
+ "seed": 0,
+ "epochs": 200,
+ "iterations": null,
+ "resumed_from": null,
+ "best_val_loss": 0.026271318649541672,
+ "val_fit": 84.05188180319975,
+ "kdev": null,
+ "val_fit_per_tag": {
+  "LEVEL": 85.3351960983894,
+  "PRESS": 85.53076328866645,
+  "FEED_FLOW": 85.41653080993937,
+  "STEAM_FLOW": 81.8195137251181,
+  "TEMP": 85.26934495393965,
+  "PCV01Z": 90.12105265961539,
+  "FCV01Z": 72.45561726302985,
+  "LCV01Z": 85.62691286406763,
+  "HEATER_PWR": 84.89200456603189
+ },
+ "n_params": 21321,
+ "seconds": 885.1
+}

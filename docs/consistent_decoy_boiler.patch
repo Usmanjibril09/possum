@@ -1,0 +1,52 @@
+From e61a87b1a4c2c43acf5dd6169de99597e1bebbad Mon Sep 17 00:00:00 2001
+From: Usmanjibril09 <wushi09.uj@gmail.com>
+Date: Wed, 25 Nov 2026 03:05:25 +0800
+Subject: [PATCH] POSSUM: add boiler plant (D1) config and --plant boiler
+ option
+
+---
+ configs/experiment.toml | 10 ++++++++++
+ scripts/02_train.py     |  2 +-
+ 2 files changed, 11 insertions(+), 1 deletion(-)
+
+diff --git a/configs/experiment.toml b/configs/experiment.toml
+index 0b25d1a..72e25e9 100644
+--- a/configs/experiment.toml
++++ b/configs/experiment.toml
+@@ -127,6 +127,7 @@ batch = 128
+ 
+ [train.b3]
+ hai_delays = [0, 1, 2, 5, 10]
++boiler_delays = [0, 1, 2, 5, 10]  # POSSUM: same 1 Hz grid as HAI
+ qappd_delays = [0, 1, 2, 5, 10]
+ max_eval = 512
+ 
+@@ -135,3 +136,12 @@ exclude = ["P1_PCV02Z"]
+ valve_range = [0.0, 100.0]
+ clip_nonvalve = true
+ c3_frac = 0.05
++
++[train.boiler]                # POSSUM D1 (Soft-PLC plant data), 1 Hz, same W/H/stride as HAI
++files_train = ["boiler-train"]
++files_val = ["boiler-val"]
++edge_files = []
++edge_rows = 0
++warm = 60
++horizon = 300
++stride = 180
+diff --git a/scripts/02_train.py b/scripts/02_train.py
+index f9201ca..3d1a26c 100644
+--- a/scripts/02_train.py
++++ b/scripts/02_train.py
+@@ -385,7 +385,7 @@ def main():
+     ap.add_argument("--gpu-preflight", action="store_true", help="Check largest configured models at full batch size, without retaining weights")
+     ap.add_argument("--export-kaggle", metavar="ZIP", help="Export a hash-verified train/validation-only snapshot and exit")
+     ap.add_argument("--hours", type=float, default=None, help="Stop gracefully at a checkpoint after this wall-time budget")
+-    ap.add_argument("--plant", choices=["hai", "qappd", "all"], default="all")
++    ap.add_argument("--plant", choices=["hai", "qappd", "boiler", "all"], default="all")
+     ap.add_argument("--methods", default=",".join(ORDER))
+     ap.add_argument("--smoke", action="store_true")
+     ap.add_argument("--out", default=None)
+-- 
+2.54.0
+

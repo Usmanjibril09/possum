@@ -5,3 +5,6 @@ posuum/
 data/
 traces/
 __pycache__/
+external/
+external/
+results/twin/**/ckpt.pt

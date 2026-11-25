@@ -1,0 +1,273 @@
+{
+ "method": "C1",
+ "hp": {
+  "hidden": 128,
+  "layers": 2,
+  "lr": 0.001
+ },
+ "seed": 0,
+ "training": {
+  "seed_select": 0,
+  "seeds_final": [
+   1,
+   2,
+   3,
+   4
+  ],
+  "grid_size": 12,
+  "batch": 256,
+  "max_epochs": 200,
+  "patience": 10,
+  "hai": {
+   "files_train": [
+    "hai-train1",
+    "hai-train2",
+    "hai-train3"
+   ],
+   "files_val": [
+    "hai-train4"
+   ],
+   "edge_files": [
+    "hai-train4"
+   ],
+   "edge_rows": 600,
+   "warm": 60,
+   "horizon": 300,
+   "stride": 180
+  },
+  "qappd": {
+   "files_train": [
+    "train_1",
+    "train_2",
+    "train_3",
+    "train_4",
+    "train_5",
+    "train_6"
+   ],
+   "files_val": [
+    "train_7",
+    "train_8"
+   ],
+   "edge_files": [],
+   "edge_rows": 0,
+   "warm": 100,
+   "horizon": 500,
+   "stride": 300
+  },
+  "grid": {
+   "C1": {
+    "hidden": [
+     32,
+     64,
+     128
+    ],
+    "layers": [
+     1,
+     2
+    ],
+    "lr": [
+     0.001,
+     0.003
+    ]
+   },
+   "B2": {
+    "na": [
+     1,
+     2,
+     3,
+     5
+    ],
+    "nb": [
+     1,
+     5,
+     10
+    ]
+   },
+   "B4": {
+    "hidden": [
+     32,
+     64,
+     128
+    ],
+    "layers": [
+     1,
+     2
+    ],
+    "lr": [
+     0.001,
+     0.003
+    ]
+   },
+   "B5": {
+    "hidden": [
+     32,
+     64,
+     128
+    ],
+    "noise": [
+     8,
+     16
+    ],
+    "lr": [
+     0.0001,
+     0.0005
+    ]
+   },
+   "B6": {
+    "latent": [
+     8,
+     16,
+     32
+    ],
+    "hidden": [
+     64,
+     128
+    ],
+    "lr": [
+     0.0001,
+     0.0005
+    ]
+   },
+   "B7": {
+    "hidden": [
+     24,
+     48,
+     96
+    ],
+    "layers": [
+     2,
+     3
+    ],
+    "lr": [
+     0.001,
+     0.0005
+    ]
+   },
+   "B8": {
+    "d_model": [
+     32,
+     64,
+     128
+    ],
+    "layers": [
+     1,
+     2
+    ],
+    "lr": [
+     0.001,
+     0.0003
+    ]
+   },
+   "B9": {
+    "hidden": [
+     32,
+     64,
+     128
+    ],
+    "layers": [
+     1,
+     2
+    ],
+    "lr": [
+     0.001,
+     0.003
+    ]
+   }
+  },
+  "smoke": {
+   "max_windows": 64,
+   "max_epochs": 2,
+   "grid": 2,
+   "seeds": 2,
+   "gan_iters": 4,
+   "ckpt_every": 2,
+   "kdev_epochs": 2
+  },
+  "micro": {
+   "B8": 64
+  },
+  "gan": {
+   "iters": 2000,
+   "ckpt_every": 200
+  },
+  "kdev": {
+   "epochs": 20,
+   "lr": 0.001,
+   "batch": 128
+  },
+  "b3": {
+   "hai_delays": [
+    0,
+    1,
+    2,
+    5,
+    10
+   ],
+   "boiler_delays": [
+    0,
+    1,
+    2,
+    5,
+    10
+   ],
+   "qappd_delays": [
+    0,
+    1,
+    2,
+    5,
+    10
+   ],
+   "max_eval": 512
+  },
+  "c2": {
+   "exclude": [
+    "P1_PCV02Z"
+   ],
+   "valve_range": [
+    0.0,
+    100.0
+   ],
+   "clip_nonvalve": true,
+   "c3_frac": 0.05
+  },
+  "boiler": {
+   "files_train": [
+    "boiler-train"
+   ],
+   "files_val": [
+    "boiler-val"
+   ],
+   "edge_files": [],
+   "edge_rows": 0,
+   "warm": 60,
+   "horizon": 300,
+   "stride": 180
+  }
+ },
+ "data": "70a7c16393f4dd0986c7569fe679b018f5f3ffb3b193a97725f92c592bfa74d6",
+ "files": {
+  "boiler-train": {
+   "part": "train",
+   "split": "train",
+   "rows": 432000,
+   "sha256": "a97fea202cdb1a9bbf264d7e1c2b90aa7f381179867e6b49c46f6a7890e9812d",
+   "windows": 2399
+  },
+  "boiler-val": {
+   "part": "val",
+   "split": "val",
+   "rows": 144000,
+   "sha256": "9492489ef508297dc154cae16d7575707331e2e61a837e1b21fd4826b11f5f6a",
+   "windows": 799
+  }
+ },
+ "code": "b2bb0263ee41fb8a01d216c5d2e53f71c0094e1af9d730928f6837d1368f2302",
+ "dimensions": [
+  3,
+  2,
+  9,
+  60
+ ],
+ "numpy": "1.26.4",
+ "torch": "2.2.2"
+}

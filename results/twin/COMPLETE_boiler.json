@@ -1,0 +1,31 @@
+{
+ "smoke": false,
+ "provenance": {
+  "commit": "e61a87b1a4c2c43acf5dd6169de99597e1bebbad",
+  "dirty": false,
+  "config_sha12": "e13795eecbd7",
+  "argv": [
+   "scripts/02_train.py",
+   "--plant",
+   "boiler",
+   "--methods",
+   "C1",
+   "--device",
+   "cpu",
+   "--out",
+   "results/boiler_full"
+  ],
+  "smoke": false,
+  "device": "cpu",
+  "gpu": null,
+  "python": "3.11.16",
+  "numpy": "1.26.4",
+  "torch": "2.2.2",
+  "platform": "macOS-15.8.3-x86_64-i386-64bit",
+  "threads": 4,
+  "started": "2026-11-25 03:05:26"
+ },
+ "methods": [
+  "C1"
+ ]
+}

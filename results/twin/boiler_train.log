@@ -1,0 +1,24 @@
+Phase 2 | commit e61a87b1a4c2 | config e13795eecbd7 | cpu | out /Users/ujw/possum/external/consistent-decoy/results/boiler_full
+=== boiler: command 3 exogenous 2 response 9 | warm 60 horizon 300 | windows train 2399 val 799
+  splits: boiler-train=train(2399), boiler-val=val(799)
+-- C1
+  C1 cfg00 seed0: val FIT 83.69, K-dev None, 490.4 s
+  C1 cfg01 seed0: val FIT 84.24, K-dev None, 464.7 s
+  C1 cfg02 seed0: val FIT 84.05, K-dev None, 885.1 s
+  C1 cfg03 seed0: val FIT 84.21, K-dev None, 586.1 s
+  C1 cfg04 seed0: val FIT 84.19, K-dev None, 903.6 s
+  C1 cfg05 seed0: val FIT 84.24, K-dev None, 565.9 s
+  C1 cfg06 seed0: val FIT 84.24, K-dev None, 1748.8 s
+  C1 cfg07 seed0: val FIT 84.24, K-dev None, 893.4 s
+  C1 cfg08 seed0: val FIT 84.27, K-dev None, 1554.8 s
+  C1 cfg09 seed0: val FIT 84.29, K-dev None, 1123.8 s
+  C1 cfg10 seed0: val FIT 84.28, K-dev None, 2953.6 s
+  C1 cfg11 seed0: val FIT 84.21, K-dev None, 1019.4 s
+  C1 cfg09 seed0: already done (val FIT 84.29)
+  C1 cfg09 seed1: val FIT 84.27, K-dev None, 828.8 s
+  C1 cfg09 seed2: val FIT 84.28, K-dev None, 880.9 s
+  C1 cfg09 seed3: val FIT 84.27, K-dev None, 900.3 s
+  C1 cfg09 seed4: val FIT 84.28, K-dev None, 1005.4 s
+boiler: Full/A1/A2/A3/A4/A5 layers saved; training coverage and limits checks passed
+   boiler C1  best cfg 9 | val FIT per seed [84.29, 84.27, 84.28, 84.27, 84.28]
+PHASE 2 STAGE DONE
