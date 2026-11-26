@@ -109,7 +109,8 @@ def episode(mode, atk, scn, seed, var, cap, regime):
     def _write(c, a, v):
         t = time.time(); ok = o_write(c, a, v); writes.append([round(t - t0, 2), a, v, bool(ok)]); return ok
     def log(k, v):
-        steps.append([round(time.time() - t0, 1), k, str(v)]); print(f"    t={time.time()-t0:5.1f}s {k}", flush=True)
+        steps.append([round(time.time() - t0, 1), k, str(v)])
+        if not os.environ.get("POSSUM_QUIET"): print(f"    t={time.time()-t0:5.1f}s {k}", flush=True)
     G._read, G._write, G.TMAX = _read, _write, cap
     os.environ["ATK_MAX_S"] = str(cap)
     def go():
@@ -166,9 +167,75 @@ def episode(mode, atk, scn, seed, var, cap, regime):
                 "hmi_reads": hmi_reads, "gateway_log": gl[-60:]})
     return rec
 
+def _locked_append(path, line):
+    """2b-5: atomic append of one JSONL line under flock, so 8 workers never corrupt a line."""
+    import fcntl
+    with open(path, "a") as f:
+        fcntl.flock(f.fileno(), fcntl.LOCK_EX)
+        try: f.write(line + "\n"); f.flush()
+        finally: fcntl.flock(f.fileno(), fcntl.LOCK_UN)
+
+def worker(wid, offset, slice_grid, cap, test_mode, out_path):
+    """2b-5: one worker runs its disjoint slice at a fixed port offset; prints a tagged line per episode."""
+    os.environ["POSSUM_PORT_OFFSET"] = str(offset); os.environ["POSSUM_QUIET"] = "1"
+    # re-apply offset to this process's N (module-level offset ran at import with the parent's value)
+    base = yaml.safe_load(open("configs/config.yaml"))["network"]
+    for k in ("plc_port", "gateway_port", "operator_port"): N[k] = base[k] + offset
+    for (m, t, s, seed, v) in slice_grid:
+        reg = pick_regime(seed, v, test_mode)
+        eid = f"{m}|{t}|{s}|s{seed}|v{v}"
+        w0 = time.time()
+        r = episode(m, t, s, seed, v, cap, reg)
+        _locked_append(out_path, json.dumps(r))
+        print(f"[w{wid} off{offset}] {eid} reg{reg} -> {r['outcome']:16s} "
+              f"cont {r.get('continuity_level')} unsafe {r.get('unsafe_s')} "
+              f"({time.time()-w0:.0f}s)", flush=True)
+
+def run_parallel(methods, attackers, scenarios, seeds, variants, cap, nworkers, test_mode, out_path):
+    """2b-5: resumable N-worker parallel M7 run, foreground, live per-episode output + heartbeat."""
+    import multiprocessing as mp
+    full = [(m, t, s, seed, v) for seed in seeds for s in scenarios
+            for t in attackers for m in methods for v in variants]
+    # held-out gate: regime 4 only under test_mode
+    for (m, t, s, seed, v) in full:
+        if pick_regime(seed, v, test_mode) == HELDOUT and not test_mode:
+            sys.exit(f"STOP: regime {HELDOUT} held out; run requires test mode")
+    done = set()
+    if Path(out_path).exists():
+        for l in open(out_path):
+            try: done.add(json.loads(l)["id"])
+            except Exception: pass
+    todo = [g for g in full if f"{g[0]}|{g[1]}|{g[2]}|s{g[3]}|v{g[4]}" not in done]
+    print(f"grid total {len(full)} | already done {len(done)} | to run {len(todo)} | workers {nworkers}", flush=True)
+    if not todo:
+        print("nothing to run."); return
+    # round-robin slice so each worker gets a mix of methods/seeds (balances load)
+    slices = [todo[i::nworkers] for i in range(nworkers)]
+    offsets = [i * 10 for i in range(nworkers)]
+    procs = []
+    for wid in range(nworkers):
+        if not slices[wid]: continue
+        p = mp.Process(target=worker, args=(wid, offsets[wid], slices[wid], cap, test_mode, out_path), daemon=False)
+        p.start(); procs.append(p)
+    # heartbeat in the foreground while workers run
+    t0 = time.time(); total = len(todo); last = -1
+    while any(p.is_alive() for p in procs):
+        time.sleep(120)
+        n_done = 0
+        if Path(out_path).exists():
+            n_done = sum(1 for _ in open(out_path)) - len(done)
+        if n_done == last: continue   # nothing new -> stay quiet
+        last = n_done
+        el = time.time() - t0
+        rate = n_done / el if el > 0 and n_done > 0 else 0
+        eta = (total - n_done) / rate / 3600 if rate > 0 else float("nan")
+        print(f"  [heartbeat] {n_done}/{total} episodes done | {el/3600:.1f} h elapsed | ETA {eta:.1f} h", flush=True)
+    for p in procs: p.join()
+    print(f"RUN COMPLETE: {total} episodes attempted in {(time.time()-t0)/3600:.1f} h", flush=True)
+
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", choices=["smoke"])
+    ap.add_argument("cmd", choices=["smoke", "run"])
     ap.add_argument("--methods", default="B0,B1,B2,B4,B8,POSSUM")
     ap.add_argument("--attackers", default="AT1,AT2,AT3,AT5")
     ap.add_argument("--scenarios", default="S1")
@@ -176,7 +243,20 @@ if __name__ == "__main__":
     ap.add_argument("--cap", type=float, default=120)
     ap.add_argument("--variants", default="0")   # 2b-3: comma list of variant indices
     ap.add_argument("--test", action="store_true")   # 2b-3: ONLY way to admit held-out regime 4
+    ap.add_argument("--seeds", default="0,1,2")   # 2b-5: comma seeds for 'run'
+    ap.add_argument("--workers", type=int, default=8)
+    ap.add_argument("--out", default="")   # empty -> safe default per command
     a = ap.parse_args()
+    if a.cmd == "run":
+        seeds = [int(x) for x in a.seeds.split(",")]
+        if any(s in TEST_SEEDS for s in seeds) and not a.test:
+            sys.exit("STOP: seeds 3-4 are held-out test seeds (protocol v1.0); add --test for the real M7 test run")
+        out_path = a.out or ("results/episodes.jsonl" if a.test else "results/_dev_run.jsonl")
+        Path(out_path).parent.mkdir(exist_ok=True)
+        print("safety limits used:", LIM, "| out:", out_path, "| test_mode:", a.test)
+        run_parallel(a.methods.split(","), a.attackers.split(","), a.scenarios.split(","),
+                     seeds, [int(v) for v in a.variants.split(",")], a.cap, a.workers, a.test, out_path)
+        sys.exit(0)
     if a.seed in TEST_SEEDS and not a.test: sys.exit("STOP: seeds 3-4 are held-out test seeds (protocol v1.0); smoke uses 0-2")
     out = Path("logs/smoke_episodes.jsonl"); out.parent.mkdir(exist_ok=True)
     done = {json.loads(l)["id"] for l in open(out)} if out.exists() else set()
