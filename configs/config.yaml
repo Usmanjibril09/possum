@@ -124,3 +124,7 @@ b6_d3o:                    # B6 (DRL deception orchestration): Python port of D3
   eps: [1.0, 0.08, 0.995]
   seed: 42
   eval_episodes: 75
+
+attacker_caps:             # 2b-6: per-attacker episode time cap (s); AT5 is low-and-slow
+  default: 120
+  AT5: 900

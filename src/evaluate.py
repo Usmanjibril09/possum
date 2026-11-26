@@ -11,6 +11,12 @@ FAULT = {"POSSUM", "B7", "B8", "B9"}          # methods whose persona deliberate
 TEST_SEEDS = {3, 4}                           # protocol v1.0: held-out, M7 test only
 N_REGIMES = len(C["plant"]["regimes"]); HELDOUT = C["plant"]["heldout_regime"]   # 2b-3
 
+def cap_for(atk, cli_cap):
+    """2b-6: per-attacker cap. CLI --cap (if explicitly set) wins; else config attacker_caps."""
+    caps = C.get("attacker_caps", {}) or {}
+    if cli_cap is not None: return cli_cap
+    return caps.get(atk, caps.get("default", 120))
+
 def pick_regime(seed, var, test_mode):
     """2b-3: deterministic (seed,var)->regime. Dev/smoke uses seen regimes only (exclude HELDOUT);
     test mode admits the held-out regime. Reproducible from the seed; logged in the protocol.
@@ -154,6 +160,20 @@ def episode(mode, atk, scn, seed, var, cap, regime):
             "unsafe_s": sum(uns), "unsafe_before_detect_s": sum(u for p, u in zip(polls, uns) if det is None or p[0] < det),
             "real_level_max": max(p[1] for p in polls), "real_press_max": max(p[2] for p in polls),
             "real_sp_start": [sp_l, sp_p], "real_sp_end": [polls[-1][11], polls[-1][12]], "monitor_polls": len(polls)})
+        # 2b-6b: did the attacker move the REAL plant (setpoint) at any point? (shadow-mode leak / pre-detection drift)
+        sp_dev_l = max(abs(p[11] - sp_l) for p in polls)
+        sp_dev_p = max(abs(p[12] - sp_p) for p in polls)
+        real_plant_moved = (sp_dev_l > 0) or (sp_dev_p > 0)
+        rec.update({"real_plant_moved": real_plant_moved,
+                    "real_sp_dev_level": sp_dev_l, "real_sp_dev_press": sp_dev_p})
+        # refined classification: a deception "success" where the real plant was moved is a PARTIAL COMPROMISE,
+        # not a clean win. Original outcome/attacker_outcome are preserved; this is an added, separate label.
+        if outcome == "believed_success" and real_plant_moved:
+            rec["result_class"] = "partial_compromise"   # deception held but attacker drifted the real plant pre-engagement
+        elif outcome == "believed_success":
+            rec["result_class"] = "deception_success"    # deception held AND real plant untouched (true POSSUM win)
+        else:
+            rec["result_class"] = outcome
     ok_pre = [r[2] for r in reads if r[1] == "ok" and r[2] is not None and (first_w is None or r[0] < first_w)]
     ok_post = [r[2] for r in reads if r[1] == "ok" and r[2] is not None and det is not None and r[0] >= det]
     hmi_pre = [p[2] for p in hmi_reads if p[1] == "ok" and p[2] is not None and (first_w is None or p[0] < first_w)]
@@ -184,8 +204,9 @@ def worker(wid, offset, slice_grid, cap, test_mode, out_path):
     for (m, t, s, seed, v) in slice_grid:
         reg = pick_regime(seed, v, test_mode)
         eid = f"{m}|{t}|{s}|s{seed}|v{v}"
+        ecap = cap_for(t, cap)
         w0 = time.time()
-        r = episode(m, t, s, seed, v, cap, reg)
+        r = episode(m, t, s, seed, v, ecap, reg)
         _locked_append(out_path, json.dumps(r))
         print(f"[w{wid} off{offset}] {eid} reg{reg} -> {r['outcome']:16s} "
               f"cont {r.get('continuity_level')} unsafe {r.get('unsafe_s')} "
@@ -240,7 +261,7 @@ if __name__ == "__main__":
     ap.add_argument("--attackers", default="AT1,AT2,AT3,AT5")
     ap.add_argument("--scenarios", default="S1")
     ap.add_argument("--seed", type=int, default=0)
-    ap.add_argument("--cap", type=float, default=120)
+    ap.add_argument("--cap", type=float, default=None)   # 2b-6: None -> per-attacker config caps
     ap.add_argument("--variants", default="0")   # 2b-3: comma list of variant indices
     ap.add_argument("--test", action="store_true")   # 2b-3: ONLY way to admit held-out regime 4
     ap.add_argument("--seeds", default="0,1,2")   # 2b-5: comma seeds for 'run'
@@ -270,7 +291,7 @@ if __name__ == "__main__":
         if reg == HELDOUT and not a.test: sys.exit(f"STOP: regime {HELDOUT} is held out; requires --test")
         eid = f"{m}|{t}|{s}|s{a.seed}|v{v}"
         if eid in done: print(f"[{i}/{len(grid)}] {eid}: already done"); continue
-        w0 = time.time(); r = episode(m, t, s, a.seed, v, a.cap, reg); walls.append(time.time() - w0)
+        w0 = time.time(); r = episode(m, t, s, a.seed, v, cap_for(t, a.cap), reg); walls.append(time.time() - w0)
         open(out, "a").write(json.dumps(r) + "\n")
         print(f"[{i}/{len(grid)}] {m:7s} {t} {s} -> {r['outcome']:17s} delay {r.get('detection_delay_s')} s | "
               f"cont {r.get('continuity_level')} | unsafe {r.get('unsafe_s')} s | lat {r.get('lat_ms_pre_median')}->{r.get('lat_ms_post_median')} ms | "
