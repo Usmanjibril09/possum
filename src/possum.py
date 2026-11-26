@@ -137,7 +137,10 @@ async def baseline(m, req, tid, uid, fc, addr, vals, pr, pw):
         return await baseline(PER.arm6, req, tid, uid, fc, addr, vals, pr, pw)
     raise NotImplementedError(m)
 
-PER = Persona(); LOG = csv.writer(open("logs/possum_log.csv", "a", newline=""))
+import os as _os_log
+_log_new = (not _os_log.path.exists("logs/possum_log.csv")) or _os_log.path.getsize("logs/possum_log.csv") == 0
+PER = Persona(); _log_fh = open("logs/possum_log.csv", "a", newline=""); LOG = csv.writer(_log_fh)
+if _log_new: LOG.writerow(["ts", "state", "fc", "addr", "vals", "c", "src_port"]); _log_fh.flush()
 
 async def _lat_wait(t0, tg):
     """Latency shaping without pinning a CPU core: sleep most of the gap, yield for the last ~1.5 ms."""
@@ -147,6 +150,7 @@ async def _lat_wait(t0, tg):
 
 async def handle(cr, cw):
     pr, pw = await asyncio.open_connection(N["host"], N["plc_port"])
+    _peer = cw.get_extra_info("peername"); _sport = _peer[1] if _peer else None   # 2b-2b: source port per connection
     CONNS.add(cw)
     try:
         while True:
@@ -154,7 +158,7 @@ async def handle(cr, cw):
             if not req: break
             t_req = time.perf_counter(); PER.tick(); tid, uid, fc, addr, vals = parse(req); c = max(sentinel(fc, addr, vals), drift_check(fc, addr, vals)); PER.c = max(getattr(PER, 'c', 0), c)
             if PER.update(c): PER.snap = await snapshot(pr, pw, uid); PER.twin = Twin({} if MODE == "B4" else PER.snap)
-            st = PER.state; LOG.writerow([time.time(), st, fc, addr, vals, c])
+            st = PER.state; LOG.writerow([time.time(), st, fc, addr, vals, c, _sport]); _log_fh.flush()
             if st == "COMPLIANT" and fc in (6, 16) and addr in (9, CTRL): kill("F3 (Watchdog restart), no recovery"); st = "DEAD"
             if MODE != "POSSUM" and st in ("COMPLIANT", "DYING"):
                 r = await baseline(MODE, req, tid, uid, fc, addr, vals, pr, pw)
