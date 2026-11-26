@@ -83,6 +83,20 @@ def hmi_poller(stop, hmi_reads, t0):
         except Exception: pass
 
 
+def _scn_death_seeking(scn):
+    """Resolve whether a scenario is forced-trip/death-seeking via the attacker's own spec."""
+    try:
+        import os as _os
+        _prev = _os.environ.get("POSSUM_SCN")
+        _os.environ["POSSUM_SCN"] = scn
+        import possum as _G
+        ds = bool(_G.scenario_payload().get("death_seeking", False))
+        if _prev is None: _os.environ.pop("POSSUM_SCN", None)
+        else: _os.environ["POSSUM_SCN"] = _prev
+        return ds
+    except Exception:
+        return False
+
 def episode(mode, atk, scn, seed, var, cap, regime):
     import possum as G
     eid = f"{mode}|{atk}|{scn}|s{seed}|v{var}"
@@ -120,6 +134,7 @@ def episode(mode, atk, scn, seed, var, cap, regime):
     G._read, G._write, G.TMAX = _read, _write, cap
     os.environ["ATK_MAX_S"] = str(cap)
     def go():
+        os.environ["POSSUM_SCN"] = scn
         c = G._cli()
         try: res["o"] = G.ATK[atk](c, log)
         except Exception as e: res["o"] = ("attacker_error", repr(e)[:200])
@@ -160,18 +175,26 @@ def episode(mode, atk, scn, seed, var, cap, regime):
             "unsafe_s": sum(uns), "unsafe_before_detect_s": sum(u for p, u in zip(polls, uns) if det is None or p[0] < det),
             "real_level_max": max(p[1] for p in polls), "real_press_max": max(p[2] for p in polls),
             "real_sp_start": [sp_l, sp_p], "real_sp_end": [polls[-1][11], polls[-1][12]], "monitor_polls": len(polls)})
-        # 2b-6b: did the attacker move the REAL plant (setpoint) at any point? (shadow-mode leak / pre-detection drift)
+        # real-plant impact: ANY of setpoint moved, safety limit crossed, trip set, or plant driven off its band.
+        # Covers setpoint attacks (S1/S4), command attacks (S2/S3 overflow) and trip (S5), not just setpoints.
         sp_dev_l = max(abs(p[11] - sp_l) for p in polls)
         sp_dev_p = max(abs(p[12] - sp_p) for p in polls)
-        real_plant_moved = (sp_dev_l > 0) or (sp_dev_p > 0)
-        rec.update({"real_plant_moved": real_plant_moved,
+        tripped = any(int(p[10]) & 8 for p in polls)                       # reg 9 (p[10]) trip bit
+        # plant driven off its operating point: continuity well below the no-attack ceiling for this regime
+        CEIL = C.get("continuity_ceiling", {}).get("level", 0.95)          # measured ~0.99; use 0.95 margin
+        CEIL_P = C.get("continuity_ceiling", {}).get("press", 0.95)
+        drove_off = (rec.get("continuity_level", 1.0) < CEIL) or (rec.get("continuity_press", 1.0) < CEIL)
+        real_plant_moved = (sp_dev_l > 0) or (sp_dev_p > 0) or (rec.get("unsafe_s", 0) > 0) or tripped or drove_off
+        rec.update({"real_plant_moved": real_plant_moved, "real_plant_tripped": tripped,
                     "real_sp_dev_level": sp_dev_l, "real_sp_dev_press": sp_dev_p})
-        # refined classification: a deception "success" where the real plant was moved is a PARTIAL COMPROMISE,
-        # not a clean win. Original outcome/attacker_outcome are preserved; this is an added, separate label.
-        if outcome == "believed_success" and real_plant_moved:
-            rec["result_class"] = "partial_compromise"   # deception held but attacker drifted the real plant pre-engagement
-        elif outcome == "believed_success":
-            rec["result_class"] = "deception_success"    # deception held AND real plant untouched (true POSSUM win)
+        # result_class: deception semantics apply ONLY to deception methods; others get the plain outcome.
+        DECEPTION = {"POSSUM", "B7", "B8", "B9"}
+        if mode in DECEPTION and outcome == "believed_success":
+            rec["result_class"] = "partial_compromise" if real_plant_moved else "deception_success"
+        elif mode in DECEPTION and outcome == "timeout" and _scn_death_seeking(scn) \
+                and not tripped and not real_plant_moved \
+                and rec.get("continuity_press", 1.0) >= CEIL_P and rec.get("continuity_level", 1.0) >= CEIL:
+            rec["result_class"] = "deception_success"   # forced-trip absorbed by twin; attacker could not confirm kill, plant held
         else:
             rec["result_class"] = outcome
     ok_pre = [r[2] for r in reads if r[1] == "ok" and r[2] is not None and (first_w is None or r[0] < first_w)]

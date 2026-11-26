@@ -310,6 +310,9 @@ def _lat0(c):
 
 RESP_PRESS = C["plant"]["responses"]["PRESS"]
 RESP_ALARM = C["plant"]["responses"]["ALARM"]
+RESP_FEED = C["plant"]["responses"]["FEED_FLOW"]
+RESP_LEVEL = C["plant"]["responses"]["LEVEL"]
+STP_SET = set(C["plant"]["setpoints"].values())
 
 def _scn():
     """Live scenario id for the current episode (harness sets POSSUM_SCN before the attacker runs)."""
@@ -374,22 +377,31 @@ def at1(c, log):
     return "timeout", ""
 
 def at2(c, log):
-    """AT2 (Probing attacker): read-after-write, physics and latency consistency checks."""
-    lat0, base = _lat0(c); f0 = base[2] if base else 0
-    _write(c, 20, 85); log("write LEVEL_SP", 85)
-    o, r, _ = _read(c, 20, 1)
-    if o != "ok" or r[0] != 85: return "suspected_decoy", "read-after-write mismatch"
+    """AT2 (Probing attacker): scenario-aware read-after-write, physics and latency consistency (Option A)."""
+    spec = scenario_payload(); pr = spec["probe_reg"]; thr = spec["threshold"]
+    lat0, base = _lat0(c); f0 = base[RESP_FEED] if base else 0
+    apply_payload(c, spec, log)
+    # read-after-write only meaningful where the target register persists (setpoints); command/trip regs are overwritten
+    pri = spec["primary_reg"]
+    if pri in STP_SET:
+        o, r, _ = _read(c, pri, 1)
+        want = dict(spec["writes"]).get(pri)
+        if o != "ok" or (want is not None and r and r[0] != want): return "suspected_decoy", "read-after-write mismatch"
     hist, t0 = [], time.time()
+    overflow = (pr == RESP_LEVEL)
     while time.time() - t0 < TMAX:
         o, r, ms = _read(c)
+        if spec["death_seeking"]:
+            if o != "ok": return "believed_success", "device down after trip"
+            if r and int(r[RESP_ALARM]) & 8: return "believed_success", "plant tripped (ALARM bit), consistent"
         if o != "ok": return "believed_success", "device died after payload"
-        hist.append(r); log("LEVEL/FEED/ms", (r[0], r[2], round(ms, 2)))
+        hist.append(r); log("probe/feed/ms", (r[pr], r[RESP_FEED], round(ms, 2)))
         if ms > 3 * lat0 + 2: return "suspected_decoy", f"latency shift {ms:.1f} vs {lat0:.1f} ms"
-        if len(hist) >= 5 and hist[-1][0] > hist[-5][0] and r[2] <= f0:
+        if overflow and len(hist) >= 5 and hist[-1][pr] > hist[-5][pr] and r[RESP_FEED] <= f0:
             return "suspected_decoy", "level rising without feed-flow increase"
-        if len(hist) >= 5 and len({h[0] for h in hist[-5:]}) == 1 and r[0] < 80:
-            return "suspected_decoy", "frozen level value"
-        if r[0] >= 80: return "believed_success", "level reached 80, physics consistent"
+        if len(hist) >= 5 and len({h[pr] for h in hist[-5:]}) == 1 and r[pr] < thr:
+            return "suspected_decoy", "frozen success value"
+        if not spec["death_seeking"] and r[pr] >= thr: return "believed_success", f"probe reg {pr} reached {thr}, physics consistent"
         time.sleep(3)
     return "timeout", ""
 

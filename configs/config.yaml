@@ -128,3 +128,7 @@ b6_d3o:                    # B6 (DRL deception orchestration): Python port of D3
 attacker_caps:             # 2b-6: per-attacker episode time cap (s); AT5 is low-and-slow
   default: 120
   AT5: 900
+
+continuity_ceiling:        # measured no-attack 900s regime-0 ceiling (level 0.991, press 1.000)
+  level: 0.95              # margin below measured ceiling -> 'plant driven off operating point'
+  press: 0.95
