@@ -130,7 +130,7 @@ async def baseline(m, req, tid, uid, fc, addr, vals, pr, pw):
     if m == "B6":                               # D3O-IIoT policy (Python port, results/b6_d3o.pt)
         if "arm6" not in PER.__dict__:
             import torch; net, ACTIONS = B6NET
-            dr = max([abs(v - P["baseline_sp"].get(addr + i, v)) for i, v in enumerate(vals)] or [0]) / P["max_drift"]
+            dr = max([abs(v - BASELINE_SP.get(addr + i, v)) for i, v in enumerate(vals)] or [0]) / P["max_drift"]
             o = torch.tensor([[PER.c, min(len(WR) / P["max_writes"], 1), min(dr, 1), 0.3, 0, 0, 0, 0]], dtype=torch.float32)
             PER.arm6 = ACTIONS[int(net(o).argmax())]
             print(f"  B6 D3O-IIoT action -> {PER.arm6}", flush=True)
@@ -228,11 +228,30 @@ async def operator(r, w):
     except Exception as e: w.write(f"ERROR {type(e).__name__}\n".encode())
     finally: await w.drain(); w.close()
 
+BASELINE_SP = dict(P["baseline_sp"])   # setpoint-drift baseline; replaced by a live read at gateway start (2b-1)
+
+async def read_baseline_sp():
+    """2b-1: read the running regime's setpoints (regs 20-21) from the real PLC once at start.
+    Keeps the drift check aligned to the active regime so benign writes in held-out regime 4
+    (PRESS_SP 95) are not flagged, protecting H5 (False-positive cost). Falls back to config."""
+    global BASELINE_SP
+    try:
+        pr, pw = await asyncio.open_connection(N["host"], N["plc_port"])
+        pw.write(reply(1, 1, struct.pack(">BHH", 3, 20, 2))); await pw.drain()
+        resp = await pr.read(260); pw.close()
+        regs = list(struct.unpack(">2H", resp[9:13]))
+        BASELINE_SP = {20: regs[0], 21: regs[1]}
+        print(f"  baseline_sp: live PLC read {[regs[0], regs[1]]} (regs 20,21)", flush=True)
+    except Exception as e:
+        BASELINE_SP = dict(P["baseline_sp"])
+        print(f"  baseline_sp: live read FAILED ({type(e).__name__}); fallback config {list(BASELINE_SP.values())}", flush=True)
+
 async def gateway():
     if MODE == "B6":                           # preload D3O-IIoT policy (avoid import delay at detection)
         import torch; from train import Duel, ACTIONS as AC
         n = Duel(); n.load_state_dict(torch.load("results/b6_d3o.pt")); n.eval(); globals()["B6NET"] = (n, AC)
     asyncio.create_task(twin_clock()); asyncio.create_task(choreographer())
+    await read_baseline_sp()
     await asyncio.start_server(operator, N["host"], N["operator_port"])
     srv = await asyncio.start_server(handle, N["host"], N["gateway_port"])
     globals()["SERVER"] = srv
@@ -263,7 +282,7 @@ def drift_check(fc, addr, vals):
     now = time.time(); WR.append(now); WR[:] = [t for t in WR if now - t < P["rate_window_s"]]
     c = 0.5 if len(WR) > P["max_writes"] else 0.0
     for i, v in enumerate(vals):
-        b = P["baseline_sp"].get(addr + i)
+        b = BASELINE_SP.get(addr + i)
         if b is not None and abs(v - b) > P["max_drift"]: c = max(c, 0.85)
     return c
 
