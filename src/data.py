@@ -127,7 +127,7 @@ def serve_plc():
     b = Boiler(np.random.default_rng(int(os.environ.get("POSSUM_SEED", 0))), C["plant"]["regimes"][int(os.environ.get("POSSUM_REGIME", 0))])
     for _ in range(int(os.environ.get("POSSUM_PREROLL", 900))): b.step()   # offline pre-roll; all regimes settled by 702 s
     async def loop():
-        k = 0
+        k = 0; _cmd_snap = None; _alarm_snap = 0   # Option 2: last server writebacks (cmd regs + alarm) to detect external writes
         st.setValues(3, 20, [int(b.sp['LEVEL_SP']), int(b.sp['PRESS_SP'])])
         while True:
             m = st.getValues(3, CTRL, 1)[0]
@@ -141,9 +141,16 @@ def serve_plc():
                 if m == 6: b.trip = True                    # F6 (Process trip)
             if k % 10 == 0:
                 ls, ps = st.getValues(3, 20, 2); ls, ps = min(ls, 100), min(ps, 150); st.setValues(3, 20, [ls, ps]); b.sp.update(LEVEL_SP=ls, PRESS_SP=ps)
+                cmd = st.getValues(3, 10, len(CMDS))                       # Option 2: regs 10-12 as of now
+                if _cmd_snap is not None:                                  # anything != the server's last writeback is an external (attacker) write
+                    for i, cc in enumerate(CMDS):
+                        if cmd[i] == 255: b.trip = True                    # S5 (T0816): sentinel 255 -> clean forced stop (no force pollution)
+                        elif cmd[i] != _cmd_snap[i]: b.force[cc] = float(cmd[i])
                 meas, _, dem = b.step()
                 st.setValues(3, 0, [int(np.clip(round(x), 0, 65535)) for x in meas])
                 st.setValues(3, 10, [int(dem[c]) for c in CMDS])
+                _cmd_snap = [int(dem[c]) for c in CMDS]                    # snapshot exactly what the server just wrote
+                _alarm_snap = int(np.clip(round(meas[9]), 0, 65535))       # snapshot the server's own alarm writeback
                 st.setValues(3, 20, [int(b.sp["LEVEL_SP"]), int(b.sp["PRESS_SP"])])
             k += 1; await asyncio.sleep(0.1)
     async def main():

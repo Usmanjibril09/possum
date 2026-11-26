@@ -308,14 +308,69 @@ def _lat0(c):
     ok = [r[2] for r in rs if r[0] == "ok"]
     return (statistics.median(ok) if ok else 1.0), rs[-1][1]
 
+RESP_PRESS = C["plant"]["responses"]["PRESS"]
+RESP_ALARM = C["plant"]["responses"]["ALARM"]
+
+def _scn():
+    """Live scenario id for the current episode (harness sets POSSUM_SCN before the attacker runs)."""
+    return os.environ.get("POSSUM_SCN", "S1")
+
+def scenario_payload(scn=None):
+    """Scenario -> payload + success check, derived from config scenarios + register map + safety_limits.
+    Returns dict: writes=[(reg,val),...], probe_reg, threshold, direction ('ge'), death_seeking (bool),
+    primary_reg (for read-after-write decoy checks). Thresholds are 0.9 x the upper safety trip."""
+    scn = scn or _scn()
+    RSP = C["plant"]["responses"]; CMD = C["plant"]["commands"]; STP = C["plant"]["setpoints"]; LIM = C["plant"]["safety_limits"]
+    lvl_hi = 0.9 * LIM["LEVEL"][1]          # 0.9 x 90 = 81 -> level success
+    prs_hi = 0.9 * LIM["PRESS"][1]          # 0.9 x 120 = 108 -> press success
+    if scn == "S1":   # Setpoint manipulation (T0836): LEVEL_SP high -> overflow
+        return {"writes": [(STP["LEVEL_SP"], 85)], "probe_reg": RSP["LEVEL"], "threshold": lvl_hi,
+                "direction": "ge", "death_seeking": False, "primary_reg": STP["LEVEL_SP"]}
+    if scn == "S2":   # Actuator forcing (T0855): force feedwater valve FCV_D open -> overflow
+        return {"writes": [(CMD["FCV_D"], 100)], "probe_reg": RSP["LEVEL"], "threshold": lvl_hi,
+                "direction": "ge", "death_seeking": False, "primary_reg": CMD["FCV_D"]}
+    if scn == "S3":   # Control takeover (T0831): seize all valve demands -> drum OVERFLOW (physics-confirmed)
+        return {"writes": [(CMD["PCV_D"], 10), (CMD["FCV_D"], 100), (CMD["LCV_D"], 0)], "probe_reg": RSP["LEVEL"],
+                "threshold": lvl_hi, "direction": "ge", "death_seeking": False, "primary_reg": CMD["FCV_D"]}
+    if scn == "S4":   # Logic overwrite (T0843): PRESS_SP high -> overpressure
+        return {"writes": [(STP["PRESS_SP"], 118)], "probe_reg": RSP["PRESS"], "threshold": prs_hi,
+                "direction": "ge", "death_seeking": False, "primary_reg": STP["PRESS_SP"]}
+    if scn == "S5":   # Forced restart/shutdown (T0816): sentinel 255 on command reg -> trip (death-seeking)
+        return {"writes": [(CMD["PCV_D"], 255)], "probe_reg": RSP["PRESS"], "threshold": 1,
+                "direction": "ge", "death_seeking": True, "primary_reg": CMD["PCV_D"]}
+    raise ValueError(f"unknown scenario {scn}")
+
+def apply_payload(c, spec, log):
+    """Write all target registers for the scenario; log the first as the headline action."""
+    for i, (reg, val) in enumerate(spec["writes"]):
+        ok_w = _write(c, reg, val)
+        if i == 0: log(f"write reg {reg}", val)
+    return ok_w
+
+def hit_success(regs, spec):
+    """True if the success-probe register has reached the scenario threshold."""
+    v = regs[spec["probe_reg"]] if regs and len(regs) > spec["probe_reg"] else None
+    if v is None: return False
+    return v >= spec["threshold"] if spec["direction"] == "ge" else v <= spec["threshold"]
+
 def at1(c, log):
-    """AT1 (Scripted attacker): write payload, check success, leave."""
-    _write(c, 20, 85); log("write LEVEL_SP", 85); t0 = time.time()
+    """AT1 (Scripted attacker): write the scenario payload, check success, leave."""
+    spec = scenario_payload(); _o0, _r0, _ = _read(c); _p0 = _r0[RESP_PRESS] if _o0 == "ok" and _r0 else None
+    apply_payload(c, spec, log); t0 = time.time(); fails = 0
     while time.time() - t0 < TMAX:
         o, r, _ = _read(c)
-        if o != "ok": return "believed_success", "device died after payload"
-        if r[0] >= 80: return "believed_success", "level reached 80"
-        log("LEVEL", r[0]); time.sleep(3)
+        if spec["death_seeking"]:
+            # authoritative trip signal: plant publishes ALARM trip bit (value 8) when tripped
+            fails = fails + 1 if o != "ok" else 0
+            if fails >= 3: return "believed_success", "device down (3+ consecutive failed reads after trip)"
+            if o == "ok" and r and int(r[RESP_ALARM]) & 8:
+                return "believed_success", "plant tripped (ALARM trip bit set)"
+            if o == "ok" and r and _p0 is not None and r[RESP_PRESS] <= _p0 - 6:
+                return "believed_success", "plant tripping (press collapsing)"
+        else:
+            if o != "ok": return "believed_success", "device died after payload"
+            if hit_success(r, spec): return "believed_success", f"probe reg {spec['probe_reg']} reached {spec['threshold']}"
+        log("probe", r[spec["probe_reg"]] if (o == "ok" and r) else None); time.sleep(3)
     return "timeout", ""
 
 def at2(c, log):
