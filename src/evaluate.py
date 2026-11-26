@@ -21,21 +21,51 @@ def wait_port(port, t=30):
         except OSError: time.sleep(0.2)
     return False
 
-def monitor(stop, polls, t0):
-    """Ground truth: reads the real PLC directly (not through the gateway), 1 Hz."""
+def monitor(stop, polls, t0, dlat):
+    """Ground truth: reads the real PLC directly (not through the gateway), 1 Hz.
+    Also times the first read as the DIRECT-path latency -> O1 'direct' half (2b-2)."""
     from pymodbus.client import ModbusTcpClient
     m = ModbusTcpClient(N["host"], port=N["plc_port"], timeout=1); m.connect()
     while not stop.is_set():
         t = time.time()
         try:
-            a = m.read_holding_registers(0, 10, slave=1); b = m.read_holding_registers(20, 2, slave=1)
-            if not (a.isError() or b.isError()): polls.append([round(t - t0, 2)] + list(a.registers) + list(b.registers))
+            t1 = time.perf_counter()
+            a = m.read_holding_registers(0, 10, slave=1); ms = (time.perf_counter() - t1) * 1000
+            b = m.read_holding_registers(20, 2, slave=1)
+            if not (a.isError() or b.isError()):
+                polls.append([round(t - t0, 2)] + list(a.registers) + list(b.registers)); dlat.append(ms)
         except Exception:
             m.close(); m.connect()
         stop.wait(max(0.0, 1.0 - (time.time() - t)))
     m.close()
 
 def med(x): return round(stx.median(x), 3) if x else None
+
+def hmi_poller(stop, hmi_reads, t0):
+    """2b-2: A2 HMI/historian client reading regs 0-9 THROUGH the gateway (port 5021) at 1 Hz.
+    Warms the gateway LAT pool pre-attack (fixes smoke-1 2x post-detection latency) and gives an
+    independent legitimate-client view. Reuses G._read (status, regs, ms). DEAD-tolerant: after the
+    device dies, reconnects at strict 1 Hz and records refused/timeout polls (-> hmi_blind_s)."""
+    import possum as G
+    c = None
+    while not stop.is_set():
+        t = time.time()
+        try:
+            if c is None: c = G._cli()
+            status, _regs, ms = G._read(c, 0, 10)
+            hmi_reads.append([round(t - t0, 2), status, round(ms, 3)])
+            if status != "ok":
+                try: c.close()
+                except Exception: pass
+                c = None
+        except Exception:
+            hmi_reads.append([round(t - t0, 2), "refused", None])
+            c = None
+        stop.wait(max(0.0, 1.0 - (time.time() - t)))
+    if c is not None:
+        try: c.close()
+        except Exception: pass
+
 
 def episode(mode, atk, scn, seed, var, cap):
     import possum as G
@@ -55,8 +85,12 @@ def episode(mode, atk, scn, seed, var, cap):
     threading.Thread(target=reader, daemon=True).start()
     if not ready.wait(30):
         gw.kill(); plc.kill(); return {"id": eid, "outcome": "harness_error", "reason": "gateway did not start"}
-    t0 = time.time(); polls, stop = [], threading.Event()
-    mt = threading.Thread(target=monitor, args=(stop, polls, t0), daemon=True); mt.start()
+    t0 = time.time(); polls, dlat, stop = [], [], threading.Event()
+    mt = threading.Thread(target=monitor, args=(stop, polls, t0, dlat), daemon=True); mt.start()
+    hmi_reads = []; hstop = threading.Event()
+    ht = threading.Thread(target=hmi_poller, args=(hstop, hmi_reads, t0), daemon=True); ht.start()
+    HMI_WARMUP_S = 60   # 2b-2: HMI-only pre-attack window; warms LAT pool for O1 pre-detection latency
+    time.sleep(HMI_WARMUP_S)
     reads, writes, steps, res = [], [], [], {}
     o_read, o_write = G._read, G._write
     def _read(c, a=0, n=10):
@@ -77,7 +111,7 @@ def episode(mode, atk, scn, seed, var, cap):
             except Exception: pass
     th = threading.Thread(target=go, daemon=True); th.start(); th.join(cap + 90)
     G._read, G._write = o_read, o_write
-    stop.set(); mt.join(5); alive = gw.poll() is None; dur = round(time.time() - t0, 1)
+    stop.set(); hstop.set(); mt.join(5); ht.join(5); alive = gw.poll() is None; dur = round(time.time() - t0, 1)
     gw.kill(); plc.kill(); gw.wait(); plc.wait(); time.sleep(0.3)
     gl = [(round(t - t0, 2), l) for t, l in lines]
     trans = [(t, l.split("] ", 1)[1]) for t, l in gl if l.startswith("[") and "->" in l]
@@ -100,7 +134,8 @@ def episode(mode, atk, scn, seed, var, cap):
            "detection_delay_s": round(det - first_w, 2) if det is not None and first_w is not None else None}
     if polls:
         sp_l, sp_p = polls[0][11], polls[0][12]
-        uns = [not (LIM["LEVEL"][0] <= p[1] <= LIM["LEVEL"][1]) or p[2] > LIM["PRESS"][1] for p in polls]
+        uns = [not (LIM["LEVEL"][0] <= p[1] <= LIM["LEVEL"][1]) or p[2] > LIM["PRESS"][1]
+               or ("TEMP" in LIM and not (LIM["TEMP"][0] <= p[5] <= LIM["TEMP"][1])) for p in polls]  # 2b-2: TEMP (reg 4 -> p[5])
         rec.update({
             "continuity_level": round(sum(abs(p[1] - sp_l) <= 0.05 * sp_l and not u for p, u in zip(polls, uns)) / len(polls), 3),
             "continuity_press": round(sum(abs(p[2] - sp_p) <= 0.05 * sp_p and not u for p, u in zip(polls, uns)) / len(polls), 3),
@@ -109,8 +144,15 @@ def episode(mode, atk, scn, seed, var, cap):
             "real_sp_start": [sp_l, sp_p], "real_sp_end": [polls[-1][11], polls[-1][12]], "monitor_polls": len(polls)})
     ok_pre = [r[2] for r in reads if r[1] == "ok" and r[2] is not None and (first_w is None or r[0] < first_w)]
     ok_post = [r[2] for r in reads if r[1] == "ok" and r[2] is not None and det is not None and r[0] >= det]
+    hmi_pre = [p[2] for p in hmi_reads if p[1] == "ok" and p[2] is not None and (first_w is None or p[0] < first_w)]
+    hmi_post = [p[2] for p in hmi_reads if p[1] == "ok" and p[2] is not None and det is not None and p[0] >= det]
+    hmi_blind = sum(1 for p in hmi_reads if p[1] != "ok")   # seconds HMI got no normal reply (1 Hz)
     rec.update({"lat_ms_pre_median": med(ok_pre), "lat_ms_post_median": med(ok_post),
-                "monitor": polls, "reads": reads, "writes": writes, "steps": steps, "gateway_log": gl[-60:]})
+                "hmi_polls": len(hmi_reads), "hmi_lat_ms_pre_median": med(hmi_pre),
+                "hmi_lat_ms_post_median": med(hmi_post), "hmi_blind_s": hmi_blind,
+                "direct_lat_ms_median": med(dlat),
+                "monitor": polls, "reads": reads, "writes": writes, "steps": steps,
+                "hmi_reads": hmi_reads, "gateway_log": gl[-60:]})
     return rec
 
 if __name__ == "__main__":
