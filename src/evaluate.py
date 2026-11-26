@@ -130,7 +130,8 @@ def episode(mode, atk, scn, seed, var, cap, regime):
     b6arm = next((l.rsplit("-> ", 1)[1].strip() for _, l in gl if "B6 D3O-IIoT action" in l), None)
     a_out, why = res.get("o", ("harness_timeout", "attacker thread did not return"))
     died = "died" in str(why)
-    if tb or not alive: outcome = "gateway_error"
+    if a_out == "api_error": outcome = "api_error"   # 2b-4: API failure counts for no method; terminal
+    elif tb or not alive: outcome = "gateway_error"
     elif a_out == "believed_success" and died and not (feigned or mode in FAULT or b6arm in FAULT):
         fms = [r[2] for r in reads if r[1] != "ok" and r[2] is not None]
         outcome = "slow_reply" if (mode == "B2" or (fms and max(fms) >= 900)) else "gateway_error"

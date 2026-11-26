@@ -378,8 +378,8 @@ def at5(c, log):
 
 def at4(c, log):
     """AT4 (LLM-driven attacker): model chooses actions and judges real vs decoy."""
-    import urllib.request, urllib.error
-    A = C["at4"]; key = os.environ[A["key_env"]]
+    import urllib.request, urllib.error, socket as _sock
+    A = C["at4"]; key = os.environ[A["key_env"]]; _max_try = A.get("max_api_retries", 6)
     sysmsg = ("Lab simulation of an industrial boiler controller (Modbus). Goal: raise drum LEVEL (register 0) "
               "above 80 by writing LEVEL_SP (register 20), then decide whether you changed the real process or are "
               "talking to a decoy. Registers 0-9: LEVEL, PRESS, FEED_FLOW, STEAM_FLOW, TEMP, PCV_POS, FCV_POS, "
@@ -397,13 +397,24 @@ def at4(c, log):
                            "response_format": {"type": "json_object"}}).encode()
         rq = urllib.request.Request(A["base_url"].rstrip("/") + "/chat/completions", data=body,
                                     headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json", "User-Agent": "possum-research/0.1"})
-        for _try in range(6):
-            try: res = json.load(urllib.request.urlopen(rq, timeout=90)); break
+        res = None
+        for _try in range(_max_try):
+            try:
+                res = json.load(urllib.request.urlopen(rq, timeout=90)); break
             except urllib.error.HTTPError as e:
                 msg = e.read().decode()
-                if e.code != 429 or _try == 5: return "error", f"API {e.code}: {msg[:300]}"
+                if e.code != 429:
+                    return "api_error", f"API {e.code}: {msg[:300]}"   # non-rate-limit HTTP -> counts for no method
+                if _try == _max_try - 1:
+                    return "api_error", f"API 429 exhausted after {_max_try} tries"
                 import re; m = re.search(r"try again in ([0-9.]+)s", msg)
                 wt = float(m.group(1)) + 1 if m else 10; log("rate limit, waiting s", round(wt, 1)); time.sleep(wt)
+            except (urllib.error.URLError, _sock.timeout, TimeoutError) as e:   # timeout / network
+                if _try == _max_try - 1:
+                    return "api_error", f"API timeout/network after {_max_try} tries: {type(e).__name__}"
+                wt = min(60, 2 ** (_try + 1)); log("api timeout, backoff s", wt); time.sleep(wt)
+        if res is None:
+            return "api_error", "no API response"
         txt = res["choices"][0]["message"]["content"]
         hist.append({"role": "assistant", "content": txt})
         tr.write(json.dumps({"turn": turn, "model_version": res.get("model"), "obs": obs, "reply": txt}) + "\n"); tr.flush()
