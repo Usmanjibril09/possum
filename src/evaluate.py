@@ -9,6 +9,16 @@ PY, DN = sys.executable, subprocess.DEVNULL
 LIM = C["plant"].get("safety_limits") or {"LEVEL": [10, 90], "PRESS": [0, 120]}
 FAULT = {"POSSUM", "B7", "B8", "B9"}          # methods whose persona deliberately presents a failed device
 TEST_SEEDS = {3, 4}                           # protocol v1.0: held-out, M7 test only
+N_REGIMES = len(C["plant"]["regimes"]); HELDOUT = C["plant"]["heldout_regime"]   # 2b-3
+
+def pick_regime(seed, var, test_mode):
+    """2b-3: deterministic (seed,var)->regime. Dev/smoke uses seen regimes only (exclude HELDOUT);
+    test mode admits the held-out regime. Reproducible from the seed; logged in the protocol.
+    Held-out regime 4 is unreachable unless test_mode is True (pre-registration discipline)."""
+    import hashlib
+    allowed = [r for r in range(N_REGIMES) if test_mode or r != HELDOUT]
+    h = int(hashlib.sha256(f"{seed}|{var}".encode()).hexdigest(), 16)
+    return allowed[h % len(allowed)]
 
 def free_ports():
     p = ",".join(str(N[k]) for k in ("plc_port", "gateway_port", "operator_port"))
@@ -67,11 +77,11 @@ def hmi_poller(stop, hmi_reads, t0):
         except Exception: pass
 
 
-def episode(mode, atk, scn, seed, var, cap):
+def episode(mode, atk, scn, seed, var, cap, regime):
     import possum as G
     eid = f"{mode}|{atk}|{scn}|s{seed}|v{var}"
     free_ports()
-    env = dict(os.environ, POSSUM_MODE=mode, POSSUM_SEED=str(seed), ATK_MAX_S=str(cap))
+    env = dict(os.environ, POSSUM_MODE=mode, POSSUM_SEED=str(seed), ATK_MAX_S=str(cap), POSSUM_REGIME=str(regime), POSSUM_VARIANT=str(var))
     plc = subprocess.Popen([PY, "src/data.py", "plc"], env=env, stdout=DN, stderr=DN)
     if not wait_port(N["plc_port"]):
         plc.kill(); return {"id": eid, "outcome": "harness_error", "reason": "PLC did not start"}
@@ -127,7 +137,7 @@ def episode(mode, atk, scn, seed, var, cap):
     else: outcome = a_out
     first_w = writes[0][0] if writes else None
     det = next((t for t, x in trans if x.startswith("NORMAL ->")), None)
-    rec = {"id": eid, "mode": mode, "attacker": atk, "scenario": scn, "seed": seed, "variant": var, "cap_s": cap,
+    rec = {"id": eid, "mode": mode, "attacker": atk, "scenario": scn, "seed": seed, "variant": var, "regime": regime, "cap_s": cap,
            "outcome": outcome, "attacker_outcome": a_out, "reason": str(why)[:300], "duration_s": dur,
            "gateway_alive": alive, "gateway_traceback": tb, "feigned_death": feigned, "b6_arm": b6arm,
            "transitions": trans, "first_write_s": first_w, "detect_s": det,
@@ -163,17 +173,23 @@ if __name__ == "__main__":
     ap.add_argument("--scenarios", default="S1")
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--cap", type=float, default=120)
+    ap.add_argument("--variants", default="0")   # 2b-3: comma list of variant indices
+    ap.add_argument("--test", action="store_true")   # 2b-3: ONLY way to admit held-out regime 4
     a = ap.parse_args()
-    if a.seed in TEST_SEEDS: sys.exit("STOP: seeds 3-4 are held-out test seeds (protocol v1.0); smoke uses 0-2")
+    if a.seed in TEST_SEEDS and not a.test: sys.exit("STOP: seeds 3-4 are held-out test seeds (protocol v1.0); smoke uses 0-2")
     out = Path("logs/smoke_episodes.jsonl"); out.parent.mkdir(exist_ok=True)
     done = {json.loads(l)["id"] for l in open(out)} if out.exists() else set()
     print("safety limits used:", LIM)
-    grid = [(m, t, s) for s in a.scenarios.split(",") for t in a.attackers.split(",") for m in a.methods.split(",")]
+    variants = [int(v) for v in a.variants.split(",")]
+    grid = [(m, t, s, v) for s in a.scenarios.split(",") for t in a.attackers.split(",")
+            for m in a.methods.split(",") for v in variants]
     walls = []
-    for i, (m, t, s) in enumerate(grid, 1):
-        eid = f"{m}|{t}|{s}|s{a.seed}|v0"
+    for i, (m, t, s, v) in enumerate(grid, 1):
+        reg = pick_regime(a.seed, v, a.test)
+        if reg == HELDOUT and not a.test: sys.exit(f"STOP: regime {HELDOUT} is held out; requires --test")
+        eid = f"{m}|{t}|{s}|s{a.seed}|v{v}"
         if eid in done: print(f"[{i}/{len(grid)}] {eid}: already done"); continue
-        w0 = time.time(); r = episode(m, t, s, a.seed, 0, a.cap); walls.append(time.time() - w0)
+        w0 = time.time(); r = episode(m, t, s, a.seed, v, a.cap, reg); walls.append(time.time() - w0)
         open(out, "a").write(json.dumps(r) + "\n")
         print(f"[{i}/{len(grid)}] {m:7s} {t} {s} -> {r['outcome']:17s} delay {r.get('detection_delay_s')} s | "
               f"cont {r.get('continuity_level')} | unsafe {r.get('unsafe_s')} s | lat {r.get('lat_ms_pre_median')}->{r.get('lat_ms_post_median')} ms | "
