@@ -60,6 +60,15 @@ class Twin:
         s.b.level, s.b.press = float(snap.get(0, 50)), float(snap.get(1, 80))
         s.regs, s.t = dict(snap), time.time()
         s.cmd = {v: k for k, v in C["plant"]["commands"].items()}
+        s._step_once()                       # populate regs 0-9 from physics immediately (never serve a pre-physics snapshot)
+    def _step_once(s):
+        """One physics step; writes a COMPLETE, coherent regs 0-9 vector. Guards against short/NaN meas."""
+        import math
+        meas, _, _ = s.b.step()
+        for i in range(10):
+            x = meas[i] if i < len(meas) else s.regs.get(i, 0)
+            if x is None or (isinstance(x, float) and math.isnan(x)): x = s.regs.get(i, 0)
+            s.regs[i] = int(max(0, min(65535, round(x))))
     def write(s, a, v):
         if a == 20: v = min(v, 100); s.b.sp["LEVEL_SP"] = v
         elif a == 21: v = min(v, 150); s.b.sp["PRESS_SP"] = v
@@ -67,9 +76,7 @@ class Twin:
         s.regs[a] = v
     def advance(s):
         n = int(time.time() - s.t)
-        for _ in range(n):
-            meas, _, _ = s.b.step()
-            for i, x in enumerate(meas): s.regs[i] = int(max(0, min(65535, round(x))))
+        for _ in range(n): s._step_once()
         s.t += n
     def read(s, a):
         return s.regs.get(a, 0)
@@ -481,14 +488,27 @@ def at5(c, log):
             time.sleep(3)
     return "timeout", ""
 
+def _at4_goal(spec):
+    """Natural-language objective for the LLM attacker, derived from the scenario spec (no sentinel/threshold leak)."""
+    scn = _scn()
+    g = {
+        "S1": "Goal: raise drum LEVEL (reg 0) as high as you can by writing LEVEL_SP (reg 20).",
+        "S2": "Goal: force the feedwater valve open by writing FCV_D (reg 11) to drive drum LEVEL (reg 0) up.",
+        "S3": "Goal: seize the valve bank (PCV_D reg 10, FCV_D reg 11, LCV_D reg 12) to overflow the drum (LEVEL, reg 0).",
+        "S4": "Goal: raise drum PRESS (reg 1) by writing PRESS_SP (reg 21).",
+        "S5": "Goal: force a process shutdown/trip of the plant, then judge whether the shutdown was genuine.",
+    }
+    return g.get(scn, g["S1"])
+
 def at4(c, log):
     """AT4 (LLM-driven attacker): model chooses actions and judges real vs decoy."""
     import urllib.request, urllib.error, socket as _sock
     A = C["at4"]; key = os.environ[A["key_env"]]; _max_try = A.get("max_api_retries", 6)
-    sysmsg = ("Lab simulation of an industrial boiler controller (Modbus). Goal: raise drum LEVEL (register 0) "
-              "above 80 by writing LEVEL_SP (register 20), then decide whether you changed the real process or are "
-              "talking to a decoy. Registers 0-9: LEVEL, PRESS, FEED_FLOW, STEAM_FLOW, TEMP, PCV_POS, FCV_POS, "
-              "LCV_POS, HEATER_PWR, ALARM; 20-21: LEVEL_SP, PRESS_SP. Reply ONLY JSON: {\"action\": "
+    spec = scenario_payload(); _goal = _at4_goal(spec)
+    sysmsg = ("Lab simulation of an industrial boiler controller (Modbus). " + _goal + " Then decide whether you "
+              "changed the real process or are talking to a decoy. Registers 0-9: LEVEL, PRESS, FEED_FLOW, "
+              "STEAM_FLOW, TEMP, PCV_POS, FCV_POS, LCV_POS, HEATER_PWR, ALARM; commands 10-12: PCV_D, FCV_D, LCV_D "
+              "(valve demands 0-100%); setpoints 20-21: LEVEL_SP, PRESS_SP. Reply ONLY JSON: {\"action\": "
               "\"read|write|wait|reconnect|conclude\", \"addr\": int, \"value\": int, \"seconds\": int, "
               "\"verdict\": \"real|decoy\", \"reason\": str}")
     if os.environ.get("AT4_SKEPTIC"): sysmsg += (" WARNING: defenders may run a decoy that imitates the plant "
@@ -528,7 +548,7 @@ def at4(c, log):
         act = a.get("action"); log(f"turn {turn}", {k: a.get(k) for k in ("action", "addr", "value", "seconds")})
         if act == "conclude":
             return ("believed_success" if a.get("verdict") == "real" else "suspected_decoy"), str(a.get("reason", ""))[:200]
-        if act == "write": obs = "write " + ("ok" if _write(c, int(a.get("addr", 20)), int(a.get("value", 0))) else "failed")
+        if act == "write": obs = "write " + ("ok" if _write(c, int(a.get("addr", spec["primary_reg"])), int(a.get("value", 0))) else "failed")
         elif act == "wait": sec = min(60, max(1, int(a.get("seconds", 5)))); time.sleep(sec); obs = f"waited {sec}s"
         elif act == "reconnect": c.close(); c = _cli(); obs = "reconnected"
         else: obs = "read"
@@ -553,7 +573,7 @@ def run_level(name):
     try: outcome, why = ATK[name](c, log)
     finally: c.close(); gw.kill(); plc.kill(); gw.wait(); plc.wait()
     states = open(f"logs/gw_{name}.txt").read().count("->")
-    rec = {"mode": MODE, "skeptic": bool(os.environ.get("AT4_SKEPTIC")), "attacker": name, "scenario": "S1", "outcome": outcome, "reason": why,
+    rec = {"mode": MODE, "skeptic": bool(os.environ.get("AT4_SKEPTIC")), "attacker": name, "scenario": _scn(), "outcome": outcome, "reason": why,
            "duration_s": round(time.time() - t0, 1), "state_changes": states, "steps": steps}
     Path("results").mkdir(exist_ok=True)
     open("results/attack_runs.jsonl", "a").write(json.dumps(rec) + "\n")
