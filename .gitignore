@@ -12,3 +12,8 @@ logs/*.txt
 logs/*.jsonl
 logs/*.log
 logs/*.csv
+
+# per-patch backups
+src/*.bak_*
+configs/*.bak_*
+docs/*.bak_*
