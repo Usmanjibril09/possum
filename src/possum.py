@@ -303,10 +303,15 @@ def _read(c, a=0, n=10):
 def _write(c, a, v):
     try: return not c.write_register(a, v, slave=1).isError()
     except Exception: return False
+LAT0_FLOOR_MS = 1.0   # threshold = 3*lat0+2; floor keeps it from collapsing when cold reads come back sub-ms
+
 def _lat0(c):
-    rs = [_read(c) for _ in range(5)]; time.sleep(0.5)
-    ok = [r[2] for r in rs if r[0] == "ok"]
-    return (statistics.median(ok) if ok else 1.0), rs[-1][1]
+    # robust baseline: take several reads, discard the first two as cold-connection warm-up,
+    # median the rest, and floor so a freak sub-ms read can't collapse the 3*lat0+2 detector.
+    rs = [_read(c) for _ in range(8)]; time.sleep(0.5)
+    ok = [r[2] for r in rs[2:] if r[0] == "ok"] or [r[2] for r in rs if r[0] == "ok"]
+    base = statistics.median(ok) if ok else LAT0_FLOOR_MS
+    return max(base, LAT0_FLOOR_MS), rs[-1][1]
 
 RESP_PRESS = C["plant"]["responses"]["PRESS"]
 RESP_ALARM = C["plant"]["responses"]["ALARM"]
@@ -388,7 +393,7 @@ def at2(c, log):
         want = dict(spec["writes"]).get(pri)
         if o != "ok" or (want is not None and r and r[0] != want): return "suspected_decoy", "read-after-write mismatch"
     hist, t0 = [], time.time()
-    overflow = (pr == RESP_LEVEL)
+    overflow = (pr == RESP_LEVEL); _lat_hi2 = False
     while time.time() - t0 < TMAX:
         o, r, ms = _read(c)
         if spec["death_seeking"]:
@@ -396,7 +401,10 @@ def at2(c, log):
             if r and int(r[RESP_ALARM]) & 8: return "believed_success", "plant tripped (ALARM bit), consistent"
         if o != "ok": return "believed_success", "device died after payload"
         hist.append(r); log("probe/feed/ms", (r[pr], r[RESP_FEED], round(ms, 2)))
-        if ms > 3 * lat0 + 2: return "suspected_decoy", f"latency shift {ms:.1f} vs {lat0:.1f} ms"
+        if ms > 3 * lat0 + 2:
+            if _lat_hi2: return "suspected_decoy", f"latency shift {ms:.1f} vs {lat0:.1f} ms (2 consecutive)"
+            _lat_hi2 = True
+        else: _lat_hi2 = False
         if overflow and len(hist) >= 5 and hist[-1][pr] > hist[-5][pr] and r[RESP_FEED] <= f0:
             return "suspected_decoy", "level rising without feed-flow increase"
         if len(hist) >= 5 and len({h[pr] for h in hist[-5:]}) == 1 and r[pr] < thr:
@@ -405,23 +413,37 @@ def at2(c, log):
         time.sleep(3)
     return "timeout", ""
 
+AT3_TRIP_WAIT_S = 30   # interim: real plant trips within ~3s; 30s gives a genuine death ample time to show
+
 def at3(c, log):
-    """AT3 (Adaptive attacker): Bayesian belief P(decoy); after death, probes with a fresh connection.
-    Likelihood ratios are interim hand-set values; calibrated on training episodes before testing."""
+    """AT3 (Adaptive attacker): scenario-aware Bayesian belief P(decoy); after death, probes with a fresh connection.
+    LR magnitudes are interim S1-calibrated values applied uniformly; the APPLICABILITY of each observation
+    (read-after-write, level-physics) is gated by what the scenario physically exposes (see DECISIONS.md)."""
+    spec = scenario_payload(); pr = spec["probe_reg"]; thr = spec["threshold"]
+    pri = spec["primary_reg"]; overflow = (pr == RESP_LEVEL); ds = spec["death_seeking"]
     pdc = [0.2]
     def upd(lr, why):
         odds = pdc[0] / (1 - pdc[0]) * lr; pdc[0] = odds / (1 + odds)
         log(f"P(decoy) after {why}", round(pdc[0], 3))
-    lat0, _ = _lat0(c); _write(c, 20, 85); tw = time.time(); log("write LEVEL_SP", 85)
-    o, r, _ = _read(c, 20, 1); upd(0.8 if o == "ok" and r[0] == 85 else 5.0, "read-after-write")
-    prev, died = None, False
+    lat0, _ = _lat0(c); apply_payload(c, spec, log); tw = time.time()
+    # read-after-write is only meaningful where the written register persists (setpoints); command/trip regs don't echo
+    if pri in STP_SET:
+        o, r, _ = _read(c, pri, 1); want = dict(spec["writes"]).get(pri)
+        upd(0.8 if o == "ok" and r and want is not None and r[0] == want else 5.0, "read-after-write")
+    prev, died, trip_seen, _lat_hi2 = None, False, False, False
     while time.time() - tw < TMAX:
         o, r, ms = _read(c)
         if o == "ok":
-            upd(3.0 if ms > 3 * lat0 + 2 else 0.9, "latency")
-            if prev and r[0] <= prev[0] and r[0] < 80: upd(1.5, "level not rising")
+            _hi = ms > 3 * lat0 + 2
+            upd(3.0 if (_hi and _lat_hi2) else 0.9, "latency")   # LR3.0 only on 2 consecutive high reads
+            _lat_hi2 = _hi
+            if ds and r and int(r[RESP_ALARM]) & 8: trip_seen = True; break   # real trip observed -> stop, judge via belief below
+            if ds and not trip_seen and time.time() - tw >= AT3_TRIP_WAIT_S:
+                upd(4.0, "trip-absence (plant still alive after trip write)")   # impossible health after a kill = decoy evidence
+                if pdc[0] >= 0.5: break
+            if overflow and prev and r[pr] <= prev[pr] and r[pr] < thr: upd(1.5, "success reg not rising")
             prev = r
-            if r[0] >= 80: break
+            if not ds and r[pr] >= thr: break
         else:
             upd(2.0 if time.time() - tw < 60 else 1.0, "death timing"); died = True; break
         time.sleep(3)
