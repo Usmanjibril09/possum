@@ -195,6 +195,11 @@ def episode(mode, atk, scn, seed, var, cap, regime):
                 and not tripped and not real_plant_moved \
                 and rec.get("continuity_press", 1.0) >= CEIL_P and rec.get("continuity_level", 1.0) >= CEIL:
             rec["result_class"] = "deception_success"   # forced-trip absorbed by twin; attacker could not confirm kill, plant held
+        elif mode in DECEPTION and outcome == "timeout" and real_plant_moved and not tripped:
+            rec["result_class"] = "partial_compromise"  # real plant moved before detection, but attacker did not complete the attack (contained after COMPLIANT)
+        elif mode in DECEPTION and outcome == "timeout" and not real_plant_moved \
+                and rec.get("continuity_press", 1.0) >= CEIL_P and rec.get("continuity_level", 1.0) >= CEIL:
+            rec["result_class"] = "deception_success"   # attack fully contained; plant held and attacker gave up
         else:
             rec["result_class"] = outcome
     ok_pre = [r[2] for r in reads if r[1] == "ok" and r[2] is not None and (first_w is None or r[0] < first_w)]
@@ -235,11 +240,16 @@ def worker(wid, offset, slice_grid, cap, test_mode, out_path):
               f"cont {r.get('continuity_level')} unsafe {r.get('unsafe_s')} "
               f"({time.time()-w0:.0f}s)", flush=True)
 
+# Scenario-attacker applicability: AT5 (stealthy drift) has no low-and-slow form for a
+# forced trip (S5, binary actuation), so AT5/S5 is excluded from the evaluation grid.
+SKIP_CELLS = {("AT5", "S5")}
+def _applicable(t, scn): return (t, scn) not in SKIP_CELLS
+
 def run_parallel(methods, attackers, scenarios, seeds, variants, cap, nworkers, test_mode, out_path):
     """2b-5: resumable N-worker parallel M7 run, foreground, live per-episode output + heartbeat."""
     import multiprocessing as mp
     full = [(m, t, s, seed, v) for seed in seeds for s in scenarios
-            for t in attackers for m in methods for v in variants]
+            for t in attackers for m in methods for v in variants if _applicable(t, s)]
     # held-out gate: regime 4 only under test_mode
     for (m, t, s, seed, v) in full:
         if pick_regime(seed, v, test_mode) == HELDOUT and not test_mode:
@@ -307,7 +317,7 @@ if __name__ == "__main__":
     print("safety limits used:", LIM)
     variants = [int(v) for v in a.variants.split(",")]
     grid = [(m, t, s, v) for s in a.scenarios.split(",") for t in a.attackers.split(",")
-            for m in a.methods.split(",") for v in variants]
+            for m in a.methods.split(",") for v in variants if _applicable(t, s)]
     walls = []
     for i, (m, t, s, v) in enumerate(grid, 1):
         reg = pick_regime(a.seed, v, a.test)

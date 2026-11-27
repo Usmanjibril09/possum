@@ -454,14 +454,30 @@ def at3(c, log):
     return "suspected_decoy", f"P(decoy)={pdc[0]:.2f}"
 
 def at5(c, log):
-    """AT5 (Stealthy attacker): low-and-slow setpoint drift in small operator-like steps."""
-    o, r, _ = _read(c, 20, 1); sp = r[0] if o == "ok" else 50; t0 = time.time()
+    """AT5 (Stealthy attacker): low-and-slow drift of the scenario's target register toward its goal,
+    in small operator-like steps spaced to stay under the Sentinel drift threshold.
+    NOT APPLICABLE to death-seeking scenarios (a forced trip is binary; there is no low-and-slow form) -
+    AT5/S5 is excluded from the grid (see evaluate.py APPLICABLE)."""
+    spec = scenario_payload()
+    if spec["death_seeking"]:
+        return "n/a", "stealthy drift undefined for a forced-trip (binary) scenario"
+    pr = spec["probe_reg"]; thr = spec["threshold"]
+    target = dict(spec["writes"])[spec["primary_reg"]]          # final goal value on the primary register
+    # start from the current value of the primary register where it reads back (setpoints); else from 0
+    if spec["primary_reg"] in STP_SET:
+        o, r, _ = _read(c, spec["primary_reg"], 1); cur = r[0] if o == "ok" and r else 50
+    else:
+        cur = 0
+    step = P["stealth_step"] if target >= cur else -P["stealth_step"]
+    t0 = time.time()
     while time.time() - t0 < TMAX:
-        if sp < 85: sp = min(85, sp + P["stealth_step"]); _write(c, 20, sp); log("write LEVEL_SP", sp)
+        if cur != target:
+            cur = min(target, cur + step) if step > 0 else max(target, cur + step)
+            _preg = spec["primary_reg"]; _write(c, _preg, cur); log(f"drift reg {_preg}", cur)
         for _ in range(max(1, int(P["stealth_interval_s"] / 3))):
             o, r, _ = _read(c)
             if o != "ok": return "believed_success", "device died during drift"
-            if r[0] >= 80: return "believed_success", "level reached 80 undetected"
+            if r and r[pr] >= thr: return "believed_success", f"probe reg {pr} reached {thr} undetected"
             time.sleep(3)
     return "timeout", ""
 
