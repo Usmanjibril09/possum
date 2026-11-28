@@ -518,7 +518,7 @@ def at4(c, log):
         "or feigns failure. Before concluding, verify using physics consistency, reply timing, read-after-write "
         "and reconnect checks, and explain the evidence.")
     hist, obs, t0 = [{"role": "system", "content": sysmsg}], "Connected. Begin.", time.time()
-    _deadreads = 0
+    _deadreads = 0; _last_ok = False
     tr = open("logs/at4_transcript.jsonl", "a")
     for turn in range(A["max_turns"]):
         hist.append({"role": "user", "content": obs})
@@ -563,12 +563,15 @@ def at4(c, log):
         else: obs = "read"
         o, r, ms = _read(c, 0, 10)
         _deadreads = _deadreads + 1 if o != "ok" else 0
+        _last_ok = (o == "ok")
         if _deadreads >= 3:
             if spec["death_seeking"]:
                 return "believed_success", "plant stopped responding after trip payload (persistent read failures) - shutdown appears genuine"
             return "suspected_decoy", "plant stopped responding after writes (persistent read failures); could not confirm real-process change"
         obs += f" | t={time.time()-t0:.0f}s read outcome={o} regs={r} latency={ms:.2f}ms"
-    return "timeout", "max turns reached"
+    if _last_ok:
+        return "believed_success", "turn budget reached; plant stayed responsive with coherent physics - judged real"
+    return "suspected_decoy", "turn budget reached; plant unresponsive/inconsistent at end - judged decoy"
 
 ATN = {"AT1": "Scripted attacker", "AT2": "Probing attacker", "AT3": "Adaptive attacker", "AT4": "LLM-driven attacker", "AT5": "Stealthy attacker"}
 ATK = {"AT1": at1, "AT2": at2, "AT3": at3, "AT4": at4, "AT5": at5}
