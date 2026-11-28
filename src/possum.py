@@ -564,6 +564,8 @@ def at4(c, log):
         o, r, ms = _read(c, 0, 10)
         _deadreads = _deadreads + 1 if o != "ok" else 0
         if _deadreads >= 3:
+            if spec["death_seeking"]:
+                return "believed_success", "plant stopped responding after trip payload (persistent read failures) - shutdown appears genuine"
             return "suspected_decoy", "plant stopped responding after writes (persistent read failures); could not confirm real-process change"
         obs += f" | t={time.time()-t0:.0f}s read outcome={o} regs={r} latency={ms:.2f}ms"
     return "timeout", "max turns reached"

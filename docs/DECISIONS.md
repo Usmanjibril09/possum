@@ -76,3 +76,30 @@ NORMAL safety re-verified after every server-touching edit; plant physics never 
 ## AT4 scenario-aware LLM attacker (2026-11-26)
 - AT4 (LLM-driven attacker) rewired scenario-aware: system prompt goal derived from scenario_payload via _at4_goal (S1 LEVEL_SP, S2 FCV_D, S3 valve bank, S4 PRESS_SP, S5 force shutdown + judge if genuine), without leaking sentinel/threshold values (the LLM chooses its own method). Write default addr -> scenario primary_reg; run_level record scenario from env (demo-path consistency; harness episode() path already sets POSSUM_SCN).
 - Verified (AT4_SKEPTIC, POSSUM, S1 x3 after twin fix): coherent twin reads, AT4 genuinely deceived 2/3 (believed_success with physics-based reasoning) vs 1/3 suspected_decoy. Stochastic LLM outcome -> report as a distribution over seeds/variants, not a point estimate. S5 case invites the same trip-absence reasoning AT3 uses, but left to the model.
+
+## AT4 LLM attacker reliability + conclusion logic (2026-11-28)
+
+AT4 was timing out or erroring rather than reaching verdicts. Fixes:
+- `max_tokens: 512` on the completion so the JSON object completes (Groq strict
+  `json_object` mode returns HTTP 400 `json_validate_failed` on truncated output).
+- A `json_validate_failed` 400 now re-prompts for valid JSON and retries the turn
+  instead of failing the episode (`api_error`), so one bad generation no longer
+  kills a run across the 80-episode grid.
+- System prompt instructs decisive conclusion: once evidence is sufficient the model
+  MUST reply `action: conclude` with a verdict; verdict/reason fields are populated
+  only on conclude. Prompt also notes setpoints 20-21 are clamped.
+- Post-action observation reads the full measurement block (regs 0-9) every turn
+  (an earlier read-back-of-written-register change produced incoherent high-register
+  windows that AT4 correctly but spuriously flagged as decoy; reverted).
+- Dead-read conclusion: 3 consecutive failed reads terminate the loop. For
+  death-seeking scenarios (S5) this is `believed_success` (genuine shutdown); for all
+  other scenarios it is `suspected_decoy` (plant went dark; real change unconfirmed).
+
+Verified on S1/POSSUM: AT4 concludes `suspected_decoy` within budget (POSSUM persona
+goes dark after the payload; AT4 correctly reads this as decoy-like). S2-S5 to be
+confirmed in the Amendment-3 grid run.
+
+Token/rate plan: free Groq tier, `openai/gpt-oss-120b` (30 RPM / 1000 RPD /
+8k TPM / 200k TPD). Binding constraint is requests-per-day. AT4 Amendment-3 grid
+(80 episodes) runs single-worker across ~2 days (~40/day); runner's resumable append
+continues across sessions. No paid tier purchased.
