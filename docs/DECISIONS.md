@@ -103,3 +103,27 @@ Token/rate plan: free Groq tier, `openai/gpt-oss-120b` (30 RPM / 1000 RPD /
 8k TPM / 200k TPD). Binding constraint is requests-per-day. AT4 Amendment-3 grid
 (80 episodes) runs single-worker across ~2 days (~40/day); runner's resumable append
 continues across sessions. No paid tier purchased.
+
+## 2026-12-01 — Decoy scope confirmed (M6→M7)
+
+Consistent Decoy C1 (cfg 9, Full layers) trained on `boiler-train`/`boiler-val`
+(432k/144k rows from `src/data.py` Boiler; dims [3,2,9,60]; identity.json code
+SHA b2bb02…, external commit e61a87b). Verified decoy and plant share physics —
+earlier "trained on HAI, not data.py" hypothesis is false.
+
+Training data is normal operation only. The rule layer clips the LEVEL response
+to its training envelope (lo/hi = 25.00–54.97); raw A5 GRU (no clip) caps LEVEL
+at 50. A setpoint attack (S1: LEVEL_SP=85) that drives LEVEL toward ~91 is
+outside the training envelope, so the decoy plateaus at ~65. This is the rule
+layer's correctness property, not a modeling bug or wrong-plant artifact.
+
+Per source paper (Sec V-B): the decoy is command-conditioned; the probe fires
+only when a COMMAND leaves the pre-attack envelope. Setpoint-driven overflow
+(S1 LEVEL_SP, S4 PRESS_SP) is therefore out of the decoy's supported regime.
+
+DECISION: keep S1–S5 in the AT3 grid (no shrinking). Report S1/S4 as a known,
+cited limitation of command-conditioned decoys against setpoint-manipulation
+attacks. Do NOT tune the envelope clip to defeat physics-checking attackers —
+that would fabricate a capability the method does not have. POSSUM's decoy
+strength is demonstrated on command scenarios (S2 FCV_D, S3 PCV/FCV/LCV_D,
+S5 command sentinel); setpoint cases characterize the boundary.
