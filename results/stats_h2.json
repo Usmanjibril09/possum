@@ -1,0 +1,30 @@
+{
+  "window": 30,
+  "n_genuine": 360,
+  "n_possum_dead": 38,
+  "note": "H2 scoped to AT5-triggered DEAD episodes; 80% of POSSUM episodes disengage without death. Network-side features only (physics dropped as scale artifact). RF bootstrap omitted (degenerate AUC=1.0 on n=38, pathologically slow); lr is authoritative.",
+  "results": {
+    "lr_auc": {
+      "POSSUM": 0.992,
+      "B7": 0.997,
+      "B8": 1.0
+    },
+    "lr_dAUC_POSSUM_B7": {
+      "point": -0.005,
+      "ci": [
+        -0.013,
+        0.006
+      ],
+      "supported": false
+    },
+    "lr_dAUC_POSSUM_B8": {
+      "point": -0.008,
+      "ci": [
+        -0.017,
+        0.0
+      ],
+      "supported": false
+    }
+  },
+  "verdict": "H2 NOT supported (strong form). All synthetic deaths near-perfectly separable from genuine failures; POSSUM marginally least distinguishable but negligible. Genuine failures intermittent (ok=0.35/exc=0.16/nores=0.49); synthetic deaths collapse to one outcome (POSSUM nores=0.98, B7 nores=0.97, B8 exc=1.00)."
+}
