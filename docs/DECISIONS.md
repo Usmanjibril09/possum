@@ -166,3 +166,47 @@ capability the method lacks.
 
 Supersedes 5183b7b. Prior grid results/episodes_test_decoy.jsonl retained for the
 before/after AT3-symmetry record.
+
+## 2026-12-02 — Decoy consistency-layer ablation (AB2-axis), held-out
+
+Ran POSSUM held-out grid (AT1-AT5, S1-S5, seeds 3-4, variants 0-9 = 380 episodes
+each) under POSSUM_TWIN_VARIANT = Full/A4/A1/A5, reusing frozen C1 cfg09 weights
+(no retraining). Variant semantics (constraints.apply): Full = grey blend +
+local_limit (clip + valve/rate shaping); A4 = limits only (no rate shaping);
+A1 = grey blend, NO local_limit (no clip); A5 = raw GRU passthrough.
+
+Files: Full = results/episodes_test_decoy2.jsonl; A4/A1/A5 =
+results/ablation_decoy_{A4,A1,A5}.jsonl.
+
+Results (AT3 suspected_decoy / 100; unsafe>0 / 380):
+  Full: 100/100, unsafe 0
+  A4  :  99/100, unsafe 0
+  A5  : 100/100, unsafe 0
+  A1  :  80/100, unsafe 0   (S1 0/20; S2-S5 20/20)
+
+Findings:
+(1) SAFETY invariant: 0 unsafe across all variants. Safety is enforced outside
+    the twin (safety-instrumented functions never touched), independent of
+    consistency layers.
+(2) DETECTABILITY by the sequential physics-checker (AT3) is high and essentially
+    invariant for clipped variants (Full/A4/A5 ~= 100/100). Consistency layers do
+    NOT hide the learned decoy from a sequential checker - consistent with source
+    paper Sec VI-B.
+(3) A1's S1 0/20 is NOT improved stealth. LEVEL never overflows (real_level_max
+    42-62, below threshold 81). Episodes terminate ~7s after the write (dur ~68s
+    vs 180s for Full). Mechanism: removing local_limit lets the unclipped grey-
+    blended output emit a transient spurious >=81 spike that trips AT3's success-
+    break (`r[pr] >= thr`), scoring believed_success before the "forced reg not
+    rising" penalty accumulates. This is an unclipped-transient artifact and
+    illustrates the clip's value (physical plausibility), NOT a stealth gain.
+
+CONCLUSION: consistency layers provide correctness / physical plausibility and
+keep behavior safe, but do not make the learned decoy undetectable to a sequential
+physics-consistency attacker. Reported as ablation (Tab VII / Fig 9), bootstrap CIs,
+OUTSIDE the Holm family. Do NOT claim A1 improves stealth.
+
+REMAINING ABLATIONS: AB3 (no sensor-noise) is NOT a decoy apply() variant - noise
+lives in data.py/training, not constraints.apply; drop or redefine. State-machine
+ablations AB1 (Sentinel rules-vs-anomaly), AB4 (random choreographer signature),
+AB5 (no WATCHFUL), AB6 (no DYING) have NO env switches yet - need wiring patches
+before they can run.
