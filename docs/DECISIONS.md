@@ -247,3 +247,25 @@ CAVEATS: p-values are provisional, normal-approx Wilcoxon on heavily-tied data;
 report as p<1e-10, not to 40 digits; upgrade to exact/permutation Wilcoxon for
 publication. Holm (m=5) pending H2/H3/H5.
 Output: results/stats_primary.json.
+
+## 2026-12-02 — H2 BLOCKED: death-trace windows not captured in episode logs
+
+Attempted H2 (death-trace indistinguishability) from results/episodes_test_final.jsonl.
+Blocked: monitor does not capture post-onset windows for the naive comparators.
+Post-COMPLIANT-onset monitor points: POSSUM median 121 (max 302); B7 median 0
+(max 7); B8 median 0 (max 7). B7/B8 die instantly and the harness stops logging, so
+their "death trace" is empty - a fair ΔAUC (POSSUM vs B7/B8) is impossible; any value
+would be an empty-window artifact. Also, method hmi_reads outcome vocab is
+{ok,exception,error}, NOT the library's {ok,exception,ConnectionException,no_response}.
+POSSUM's own post-onset signature is flat (exception + ~1000ms tarpit latency), not
+the varied physics the genuine library (traces/failure_traces.csv.gz, 540 episodes,
+F1-F6) shows.
+
+CONCLUSION: H2 needs a dedicated death-trace capture. Harness must poll a FIXED
+post-onset window (e.g. 60s @1Hz) for every method, continuing after the plant stops
+responding (so B7/B8 silence is recorded as no_response), with outcome vocab aligned
+to the library. Then extract equal-length windows for POSSUM/B7/B8 + genuine library,
+train the timing/response discriminator, bootstrap ΔAUC (POSSUM AUC < B7/B8 AUC = H2
+supported). This is a harness change + targeted re-run of death-trace episodes
+(POSSUM,B7,B8 only), NOT the full grid, then src/h2_discriminator.py.
+Genuine-failure library already exists and is adequate (540 episodes).
