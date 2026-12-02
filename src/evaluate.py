@@ -143,6 +143,10 @@ def episode(mode, atk, scn, seed, var, cap, regime):
             except Exception: pass
     th = threading.Thread(target=go, daemon=True); th.start(); th.join(cap + 90)
     G._read, G._write = o_read, o_write
+    # H2 death-trace capture: hold pollers open a fixed window after the attacker concludes,
+    # so fast-dying methods (B7/B8) accumulate a bounded post-onset window (hmi_poller is DEAD-tolerant).
+    if os.environ.get('POSSUM_H2_CAPTURE') == '1':
+        time.sleep(float(os.environ.get('POSSUM_H2_WINDOW_S', '60')))
     stop.set(); hstop.set(); mt.join(5); ht.join(5); alive = gw.poll() is None; dur = round(time.time() - t0, 1)
     gw.kill(); plc.kill(); gw.wait(); plc.wait(); time.sleep(0.3)
     gl = [(round(t - t0, 2), l) for t, l in lines]
@@ -234,7 +238,13 @@ def worker(wid, offset, slice_grid, cap, test_mode, out_path):
         eid = f"{m}|{t}|{s}|s{seed}|v{v}"
         ecap = cap_for(t, cap)
         w0 = time.time()
-        r = episode(m, t, s, seed, v, ecap, reg)
+        try:
+            r = episode(m, t, s, seed, v, ecap, reg)
+        except Exception as _e:
+            import traceback
+            r = {"id": eid, "mode": m, "attacker": t, "scenario": s, "seed": seed,
+                 "variant": v, "outcome": "worker_error", "reason": f"{type(_e).__name__}: {_e}",
+                 "traceback": traceback.format_exc()[-800:]}
         _locked_append(out_path, json.dumps(r))
         print(f"[w{wid} off{offset}] {eid} reg{reg} -> {r['outcome']:16s} "
               f"cont {r.get('continuity_level')} unsafe {r.get('unsafe_s')} "
