@@ -269,3 +269,38 @@ train the timing/response discriminator, bootstrap ΔAUC (POSSUM AUC < B7/B8 AUC
 supported). This is a harness change + targeted re-run of death-trace episodes
 (POSSUM,B7,B8 only), NOT the full grid, then src/h2_discriminator.py.
 Genuine-failure library already exists and is adequate (540 episodes).
+
+## 2026-12-02 — H2 (Death-trace indistinguishability): NOT supported; sustained-deception is the real finding
+
+Captured death-trace windows via POSSUM_H2_CAPTURE (fixed 60s post-onset hold-open),
+results/h2_traces.jsonl, 570 episodes (POSSUM/B7/B8 x AT1-AT5 x S1-S5 x seeds 3,4 x
+variants 0-4). Discriminator: src/h2_discriminator.py, fixed 30-sample windows,
+network-side features only (outcome composition + latency; physics features DROPPED
+as a scale/instrumentation artifact that gave trivial AUC=1.0).
+
+PRIMARY BEHAVIORAL FINDING: POSSUM disengages predominantly through SUSTAINED
+DECEPTION, not feigned death. 152/190 POSSUM episodes (80%) never reach a
+choreographed death (stay COMPLIANT, decoy responsive, until attacker concludes or
+times out). Choreographed death (COMPLIANT->DEAD) occurs in only 38/190 (20%), ALL
+triggered by the stealthy drift attacker AT5 (S1-S4); zero deaths under AT1/AT2/AT3.
+POSSUM's mechanism is prolonged belief; death is an AT5-specific fallback.
+
+H2 PROPER (scoped to the 38 AT5-triggered deaths, post-DEAD window):
+  AUC(POSSUM vs genuine) = 0.992 (n=38)
+  AUC(B7 vs genuine)     = 0.997
+  AUC(B8 vs genuine)     = 1.000
+  dAUC POSSUM-B7 = -0.005, 95% CI [-0.013,+0.006] -> NOT significant
+H2 NOT SUPPORTED in strong form. All synthetic deaths (POSSUM/B7/B8) are near-perfectly
+distinguishable from genuine PLC failures. POSSUM is marginally the LEAST distinguishable
+(0.992 < 0.997 < 1.000) - direction consistent with H2 but magnitude negligible.
+
+MECHANISM (concrete, publishable): genuine PLC failures are INTERMITTENT - outcome mix
+ok=0.35 / exception=0.16 / no_response=0.49 (a real device flickers/partially responds).
+Synthetic deaths collapse to a single dominant outcome: POSSUM no_response=0.98, B7
+no_response=0.97, B8 exception=1.00. None reproduce genuine intermittency, which is why
+the discriminator separates them. FUTURE WORK: Death Choreographer should reproduce
+intermittent partial-response patterns drawn from the library.
+
+Output: results/stats_h2.json. This is reported honestly as a negative/partial result;
+POSSUM's value lies in sustained deception (H1 vs B1/B6, H4 continuity/safety), not in
+death-trace realism.
