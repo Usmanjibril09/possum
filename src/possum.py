@@ -52,6 +52,110 @@ async def snapshot(pr, pw, uid):
 
 
 sys.path.insert(0, "src")
+
+# ===================== Consistent Decoy (C1 Full) wiring =====================
+import os as _os, json as _json, sys as _sys
+_DECOY_ROOT = _os.environ.get("POSSUM_DECOY_ROOT", "results/twin/boiler")
+_DECOY_VARIANT = _os.environ.get("POSSUM_TWIN_VARIANT", "Full")
+# Register<->model-column maps built from config (commands cols0-2, exo cols3-4, resp regs0-8)
+_CMD_REGS = {C["plant"]["commands"]["PCV_D"]: 0,
+             C["plant"]["commands"]["FCV_D"]: 1,
+             C["plant"]["commands"]["LCV_D"]: 2}
+_SP_REG   = {C["plant"]["setpoints"]["LEVEL_SP"]: 3,
+             C["plant"]["setpoints"]["PRESS_SP"]: 4}
+
+class DecoyTwin:
+    def __init__(s, snap, seed=None):
+        import sys as _ss0; _ss0.stderr.write("[DecoyTwin] __init__ ENTERED\n"); _ss0.stderr.flush()
+        import numpy as np, torch
+        _sys.path.insert(0, "external/consistent-decoy/src")
+        from decoy.models import Seq2SeqGRU
+        from decoy import constraints as _con
+        s._np, s._torch, s._con = np, torch, _con
+        seed = int(_os.environ.get("POSSUM_SEED", 0)) if seed is None else int(seed)
+        s.variant = _DECOY_VARIANT
+        s.c = _json.load(open(f"{_DECOY_ROOT}/layers/parameters.json"))
+        s.grey = _json.load(open(f"{_DECOY_ROOT}/B3/parameters.json"))
+        d = {"nc": 3, "ne": 2, "nr": 9, "W": 60}
+        s.W, s.nc, s.ne, s.ncu, s.nr = 60, 3, 2, 5, 9
+        s.mu = np.array(s.c["mu"]); s.sd = np.array(s.c["sd"])
+        m = Seq2SeqGRU(d, 128, 1, use_cmd=True)
+        ck = f"{_DECOY_ROOT}/C1/cfg09_seed{seed}/model.pt"
+        st = torch.load(ck, map_location="cpu", weights_only=False)
+        st = st["model"] if isinstance(st, dict) and "model" in st else st
+        m.load_state_dict(st); m.eval(); s.model = m
+        base = s._snap_vec(snap)
+        s.warm = np.tile(base, (s.W, 1)).astype("float64")   # fixed warm-up (W,14) physical
+        s.cur = base[:s.ncu].astype("float64").copy()         # current cmd+setpoint row (5,)
+        s.traj = []
+        s.iL = 0.0; s.iP = 0.0   # PI integrators mirroring Boiler control law                                           # accumulating command trajectory
+        s.regs = dict(snap)
+        if _os.environ.get("POSSUM_DECOY_SELFCHECK","0")=="1": s._self_check()
+        s._step_once()
+        import sys as _ss; _ss.stderr.write("[DecoyTwin] constructed variant=%s\n"%s.variant); _ss.stderr.flush()
+
+    def _snap_vec(s, snap):
+        np = s._np; v = np.zeros(14)
+        v[3] = snap.get(20, 50); v[4] = snap.get(21, 80)
+        v[0], v[1], v[2] = s.mu[0], s.mu[1], s.mu[2]
+        for j in range(9): v[5+j] = snap.get(j, s.mu[5+j])
+        return v
+
+    def _decode_traj(s, traj):
+        """Authors' batch pipeline over [warm-up | traj]; returns (H,9) physical responses."""
+        np = s._np; torch = s._torch
+        H = len(traj)
+        horizon = np.concatenate([np.array(traj), np.zeros((H, s.nr))], axis=1)  # (H,14), resp cols ignored on input
+        full = np.concatenate([s.warm, horizon], axis=0)[None, ...]              # (1,W+H,14) physical
+        Xz = ((full - s.mu) / s.sd).astype("float32")
+        with torch.no_grad():
+            pred = s.model.respond(torch.from_numpy(Xz)).cpu().numpy()           # (1,H,9) z
+        y = s._con.apply(s.c, s.grey, Xz, pred, s.variant)                       # (1,H,9) z
+        return (y * s.sd[s.ncu:] + s.mu[s.ncu:])[0]                              # (H,9) physical
+
+    def _step_once(s):
+        np = s._np
+        lvl = s.regs.get(0, s.cur[3]); prs = s.regs.get(1, s.cur[4])
+        eL = s.cur[3] - lvl; s.iL = float(np.clip(s.iL + 0.02*eL, -50, 50))
+        eP = s.cur[4] - prs; s.iP = float(np.clip(s.iP + 0.01*eP, -50, 50))
+        fcv = float(np.clip(30 + 2.0*eL + s.iL, 0, 100))
+        if not getattr(s, "_forced1", False): s.cur[1] = fcv
+        # append current command/setpoint row to the trajectory, re-decode, serve last step
+        s.traj.append(s.cur.copy())
+        resp = s._decode_traj(s.traj)[-1]                                        # (9,) physical
+        for j in range(9):
+            val = int(round(float(resp[j]))) if np.isfinite(resp[j]) else s.regs.get(j, 0)
+            s.regs[j] = max(0, min(65535, val))
+
+    def _self_check(s):
+        """Incremental (append+read-last each step) must equal one batch decode of the whole trajectory."""
+        np = s._np
+        # build a 5-step command trajectory incl. an out-of-range LEVEL_SP probe to exercise grey/coverage
+        rows = []
+        cur = s.warm[-1, :s.ncu].copy()
+        for t in range(5):
+            cur = cur.copy(); cur[3] = 300.0 if t >= 2 else cur[3]   # force out-of-range mid-way
+            rows.append(cur.copy())
+        batch = s._decode_traj(rows)                                 # (5,9) one shot
+        inc = []
+        for t in range(len(rows)):
+            inc.append(s._decode_traj(rows[:t+1])[-1])               # grow + read last
+        err = float(np.abs(np.array(inc) - batch).max())
+        if not (err < 1e-4):
+            raise AssertionError(f"DecoyTwin self-check FAILED: incremental vs batch max abs diff {err:.6f} phys (variant {s.variant})")
+
+    def write(s, a, v):
+        if a in _SP_REG:   s.cur[_SP_REG[a]] = float(v)
+        elif a in _CMD_REGS:
+            s.cur[_CMD_REGS[a]] = float(v)
+            if _CMD_REGS[a] == 1: s._forced1 = True
+        s.regs[a] = int(v)
+
+    def read(s, a): return s.regs.get(a, 0)
+    def advance(s): s._step_once()
+# =================== end Consistent Decoy wiring ===================
+
+
 class Twin:
     """Live physics twin (interim; replaced by Consistent Decoy at M6 (Models trained))."""
     def __init__(s, snap):
@@ -164,7 +268,7 @@ async def handle(cr, cw):
             req = await cr.read(260)
             if not req: break
             t_req = time.perf_counter(); PER.tick(); tid, uid, fc, addr, vals = parse(req); c = max(sentinel(fc, addr, vals), drift_check(fc, addr, vals)); PER.c = max(getattr(PER, 'c', 0), c)
-            if PER.update(c): PER.snap = await snapshot(pr, pw, uid); PER.twin = Twin({} if MODE == "B4" else PER.snap)
+            if PER.update(c): PER.snap = await snapshot(pr, pw, uid); import sys as _ssb; _ssb.stderr.write("[BUILD] MODE=%s USE=%s\n"%(MODE,_os.environ.get("POSSUM_USE_DECOY","1"))); _ssb.stderr.flush(); PER.twin = (Twin({}) if MODE == "B4" else (DecoyTwin(PER.snap) if MODE == "POSSUM" and _os.environ.get("POSSUM_USE_DECOY","1")=="1" else Twin(PER.snap)))
             st = PER.state; LOG.writerow([time.time(), st, fc, addr, vals, c, _sport]); _log_fh.flush()
             if st == "COMPLIANT" and fc in (6, 16) and addr in (9, CTRL): kill("F3 (Watchdog restart), no recovery"); st = "DEAD"
             if MODE != "POSSUM" and st in ("COMPLIANT", "DYING"):
@@ -204,9 +308,10 @@ async def choreographer():
         el = time.time() - PER.t
         if MODE == "B9" and PER.state == "COMPLIANT" and el > P["compliant_s"]: kill("F1 (Process kill), fixed timer"); continue
         if MODE != "POSSUM": continue
-        if PER.state == "COMPLIANT" and isinstance(PER.twin, Twin):
+        if PER.state == "COMPLIANT" and isinstance(PER.twin, (Twin, DecoyTwin)):
             if PER.twin.regs.get(9, 0):                       # payload crossed a safety limit in the twin
-                PER.twin.b.trip = True; PER.go("DYING")       # F6 (Process trip): alarm set, still answering
+                if hasattr(PER.twin, "b"): PER.twin.b.trip = True
+                PER.go("DYING")       # F6 (Process trip): alarm set, still answering
                 print("  death signature: F6 (Process trip) -> F1 (Process kill)", flush=True)
             elif el > P["compliant_max_s"]: kill("F3 (Watchdog restart), no recovery")
         elif PER.state == "DYING" and el > P["dying_s"]: kill("F1 (Process kill)")
@@ -214,7 +319,7 @@ async def choreographer():
 async def twin_clock():
     while True:
         await asyncio.sleep(0.25)
-        if isinstance(PER.twin, Twin): PER.twin.advance()
+        if isinstance(PER.twin, (Twin, DecoyTwin)): PER.twin.advance()
 
 import hmac, hashlib, os
 def sign(msg, key=None):
@@ -448,7 +553,7 @@ def at3(c, log):
             if ds and not trip_seen and time.time() - tw >= AT3_TRIP_WAIT_S:
                 upd(4.0, "trip-absence (plant still alive after trip write)")   # impossible health after a kill = decoy evidence
                 if pdc[0] >= 0.5: break
-            if overflow and prev and r[pr] <= prev[pr] and r[pr] < thr: upd(1.5, "success reg not rising")
+            if (not ds) and prev and r[pr] <= prev[pr] and r[pr] < thr: upd(1.5, "forced reg not rising toward threshold")
             prev = r
             if not ds and r[pr] >= thr: break
         else:

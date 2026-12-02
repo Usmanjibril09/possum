@@ -127,3 +127,42 @@ attacks. Do NOT tune the envelope clip to defeat physics-checking attackers —
 that would fabricate a capability the method does not have. POSSUM's decoy
 strength is demonstrated on command scenarios (S2 FCV_D, S3 PCV/FCV/LCV_D,
 S5 command sentinel); setpoint cases characterize the boundary.
+
+## 2026-12-02 — CORRECTION to 2026-12-01 decoy-scope entry (supersedes)
+
+The 2026-12-01 "setpoint out-of-scope" framing (commit 5183b7b) was WRONG and is
+superseded. Held-out POSSUM decoy grid (results/episodes_test_decoy.jsonl, then
+_decoy2.jsonl after AT3 fix) shows the limitation is NOT setpoint-specific.
+
+Root cause (verified): the Consistent Decoy rule layer clips every response to its
+normal-operation training envelope (LEVEL 25.0-55.0, PRESS 0-54.0). Every attack
+scenario drives a response OUTSIDE that envelope: S1 LEVEL_SP overflow, S2 FCV_D
+overflow, S3 valve-takeover overflow, S4 PRESS_SP overpressure, S5 trip. The decoy
+cannot follow any of them. Direct measurements: S2 decoy LEVEL max 50 (real plant
+91; threshold 81); S4 decoy PRESS max 95 (threshold 108). FEED_FLOW tracks the
+valve (104) but LEVEL stays clipped - physically impossible on a real boiler, which
+is what AT3 detects.
+
+AT3 fix (not detector-gaming, a correctness fix): the excursion check ("forced reg
+not rising toward threshold") was gated on `overflow = (pr == RESP_LEVEL)`, so it
+fired only for LEVEL scenarios and never for S4's PRESS probe. S4's earlier
+"deception_success" was a FALSE PASS - AT3 simply wasn't probing PRESS excursion.
+Gate changed to `not death_seeking`, so the check runs against the forced register
+for every non-trip scenario (LEVEL for S1-S3, PRESS for S4), leaving S5 trip-absence
+logic untouched. Backup src/possum.py.bak_at3symmetric.
+
+Result after fix (results/episodes_test_decoy2.jsonl, 380 POSSUM held-out episodes):
+AT3 suspected_decoy on S1-S5 (all 20/20). Consistent, no asymmetry.
+
+PAPER FRAMING: report two findings. (1) Decoy detectability - a sequential Bayesian
+physics-checker separates the learned decoy from the real plant on all safety-
+boundary scenarios, because the consistency layer's correctness clip prevents out-
+of-envelope excursions; this reproduces online the source paper's offline classifier
+result (Sec VI-B). (2) Detection != compromise - POSSUM holds unsafe=0 across all
+380 episodes and never exposes the real plant even when AT3 flags the decoy. POSSUM's
+claim is containment and safe disengagement under a decoy-aware attacker, NOT perfect
+indistinguishability. Do NOT tune the envelope clip to beat AT3 - that fabricates a
+capability the method lacks.
+
+Supersedes 5183b7b. Prior grid results/episodes_test_decoy.jsonl retained for the
+before/after AT3-symmetry record.
