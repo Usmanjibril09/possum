@@ -210,3 +210,40 @@ lives in data.py/training, not constraints.apply; drop or redefine. State-machin
 ablations AB1 (Sentinel rules-vs-anomaly), AB4 (random choreographer signature),
 AB5 (no WATCHFUL), AB6 (no DYING) have NO env switches yet - need wiring patches
 before they can run.
+
+## 2026-12-02 — Primary stats H1, H4 (provisional, held-out, Holm deferred)
+
+Computed via src/statistics.py on results/episodes_test_final.jsonl (3,800 rows,
+AT4 excluded as separate family). H2/H3/H5 need detectors/benign episodes not yet
+built; Holm correction over m=5 family deferred until all raw p-values exist.
+
+H1 (Disengagement-with-belief) = attacker_outcome believed_success AND real plant
+not moved/tripped (this safety-gated definition is REQUIRED: B0 raw believed=380
+all involve real-plant compromise and correctly collapse to H1-success=0).
+Exact one-sided McNemar, paired by scenario x seed x variant x attacker:
+  vs B1: POSSUM 0.147 vs 0.053, b=56 c=20, raw p=2.2e-5  -> POSSUM higher
+  vs B6: POSSUM 0.147 vs 0.053, b=56 c=20, raw p=2.2e-5  -> POSSUM higher
+  vs B4: POSSUM 0.147 vs 0.782, b=0  c=241, raw p=1       -> B4 higher (POSSUM LOSES)
+
+H1 FINDING: POSSUM beats detect-and-block (B1) and DRL-orchestration (B6) on
+disengagement-with-belief, but LOSES decisively to the physics-aware honeypot
+redirect (B4), with b=0 (no cell where POSSUM wins and B4 does not). This is
+expected and reported honestly: a purpose-built honeypot lure maximizes naive
+belief; POSSUM's in-place consistent-process decoy is detectable under a sequential
+physics-checker (cf. AT3 result). POSSUM does NOT claim superiority on raw belief;
+its differentiation is in-place deception on the real control path, trace realism
+(H2), reference-dependent detectability (H3), and safe graded disengagement (H4/H5).
+Do NOT redefine H1 to engineer a B4 win.
+
+H4 (Production continuity & safety) vs B0 (no defence), Wilcoxon signed-rank,
+paired, one-sided:
+  continuity_level: POSSUM 0.958 vs B0 0.754, p<1e-10 (n_nonzero 253)
+  continuity_press: POSSUM 0.968 vs B0 0.905, p<1e-10 (n_nonzero 150)
+  safety violations (unsafe_s>0): POSSUM 0/380, B0 4/380
+H4 FINDING: strongly supported. POSSUM keeps continuity well above no-defence with
+ZERO safety-limit violations vs B0's 4.
+
+CAVEATS: p-values are provisional, normal-approx Wilcoxon on heavily-tied data;
+report as p<1e-10, not to 40 digits; upgrade to exact/permutation Wilcoxon for
+publication. Holm (m=5) pending H2/H3/H5.
+Output: results/stats_primary.json.
