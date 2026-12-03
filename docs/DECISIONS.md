@@ -304,3 +304,13 @@ intermittent partial-response patterns drawn from the library.
 Output: results/stats_h2.json. This is reported honestly as a negative/partial result;
 POSSUM's value lies in sustained deception (H1 vs B1/B6, H4 continuity/safety), not in
 death-trace realism.
+
+## 2026-12-03 — H5 (false-positive cost) supported
+Graded WATCHFUL buffering vs AB5 (no-WATCHFUL, direct NORMAL→COMPLIANT) on 50 benign
+operator episodes (seeds 3,4 × variants 0-24, S1), paired by scenario×seed×variant.
+Benign false escalation (reached COMPLIANT): graded 0/50, AB5 50/50.
+McNemar exact (binomial on discordant): b=50, c=0, p=1.78e-15.
+Continuity trade-off: graded mean_cont 0.623 vs AB5 0.956 — graded pays modest
+continuity cost to avoid treating the operator as an attacker; reported together.
+0 unsafe events both conditions. Files: results/h5_graded.jsonl, results/h5_ab5.jsonl.
+Holm m=5 (H1,H2,H3,H4,H5) pending H3; H1/H4/H5 raw p all < α/5=0.01, survive regardless.
