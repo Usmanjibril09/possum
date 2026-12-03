@@ -1,0 +1,58 @@
+{
+  "m": 9,
+  "alpha": 0.05,
+  "survivors": [
+    "H4: cont_level > B0",
+    "H4: cont_press > B0",
+    "H5: graded FP < AB5",
+    "H1: POSSUM>B1 (disengage-with-belief)",
+    "H1: POSSUM>B6"
+  ],
+  "comparisons": [
+    {
+      "name": "H1: POSSUM>B1 (disengage-with-belief)",
+      "p": 2.184e-05,
+      "claim": true
+    },
+    {
+      "name": "H1: POSSUM>B6",
+      "p": 2.184e-05,
+      "claim": true
+    },
+    {
+      "name": "H1: POSSUM>B4 (purpose-built honeypot)",
+      "p": 1.0,
+      "claim": false
+    },
+    {
+      "name": "H2: POSSUM death < B7 detectable",
+      "p": null,
+      "claim": false
+    },
+    {
+      "name": "H2: POSSUM death < B8 detectable",
+      "p": null,
+      "claim": false
+    },
+    {
+      "name": "H3: attack-ref < normal-ref detectable",
+      "p": null,
+      "claim": false
+    },
+    {
+      "name": "H4: cont_level > B0",
+      "p": 4.955e-41,
+      "claim": true
+    },
+    {
+      "name": "H4: cont_press > B0",
+      "p": 9.733e-22,
+      "claim": true
+    },
+    {
+      "name": "H5: graded FP < AB5",
+      "p": 1.776e-15,
+      "claim": true
+    }
+  ]
+}

@@ -353,3 +353,29 @@ RandomForest (window 20, published setting) + bootstrap in posuum.
 Conclusion unchanged: H3 NOT supported (R1 pre-registered negative). Primary Delta statistic rests
 on MiniRocket + GRU (balanced, CIs above zero); SimProcess corroborates on normal-ref and via
 rejection behaviour. All three blueprint-named detectors now reported. Holm m=5 finalizes next.
+
+## 2026-12-03 — Holm correction finalized: primary (confirmatory) family closed
+Pre-registered comparison set (blueprint line 140,153: "one pre-registered comparison set, Holm at α=0.05").
+Family = individual directional comparisons, m=9 (H1: B1/B4/B6; H2: B7/B8; H3: ref-dependence;
+H4: cont_level/cont_press; H5: AB5). Clarification: blueprint shorthand "H1–H5 family" resolves
+to the 9 named comparisons; m=9 is the literal and more-conservative reading (reported as such).
+
+SURVIVE Holm (all raw p far below threshold — no fragility):
+  H4 cont_level > B0   p=4.96e-41  (thr 5.56e-3)
+  H4 cont_press > B0   p=9.73e-22  (thr 6.25e-3)
+  H5 graded FP < AB5   p=1.78e-15  (thr 7.14e-3)
+  H1 POSSUM > B1       p=2.18e-05  (thr 8.33e-3)
+  H1 POSSUM > B6       p=2.18e-05  (thr 1.00e-2)
+
+NOT supported (reported honestly):
+  H1 POSSUM > B4 (purpose-built honeypot): p=1.0 — POSSUM does not maximize naive belief;
+     its contribution is in-place deception on the live control path + safe disengagement (H4/H5).
+  H2 death-trace indistinguishability (vs B7/B8): dAUC CI includes 0 — synthetic deaths
+     distinguishable from genuine failures (miss intermittency). Headline: 80% sustained deception.
+  H3 reference-dependent detectability: PRE-REGISTERED NEGATIVE per R1. Delta strongly POSITIVE
+     across MiniRocket/GRU/SimProcess — twin faithful at baseline, detectable under attack;
+     corroborates AT3. SimProcess rejected ~89% of real-attack windows (extra evidence).
+
+Confirmatory track COMPLETE. Files: results/stats_holm.json, stats_primary.json, stats_h2.json,
+stats_h3.json. Remaining work is secondary (outside Holm): 4 state-machine ablations (AB1/AB4/AB6;
+AB5 already built as H5 comparator), AT4 LLM-attacker drip (~37/80, resumes on Groq quota before Dec 14).
