@@ -379,3 +379,32 @@ NOT supported (reported honestly):
 Confirmatory track COMPLETE. Files: results/stats_holm.json, stats_primary.json, stats_h2.json,
 stats_h3.json. Remaining work is secondary (outside Holm): 4 state-machine ablations (AB1/AB4/AB6;
 AB5 already built as H5 comparator), AT4 LLM-attacker drip (~37/80, resumes on Groq quota before Dec 14).
+
+## 2026-12-03 — State-machine ablations (Tab VII, outside Holm family)
+All arms n=380, same held-out grid. Baseline = results/episodes_test_decoy2.jsonl (wired decoy).
+
+                belief%  unsafe  deaths
+  baseline       37.9%     0      78
+  AB1_rules      39.7%     0      67
+  AB1_anomaly    10.5%     4      33
+  AB4            42.1%     0     191
+  AB6            39.7%     0      73
+
+AB1 (rules-only vs anomaly-only, blueprint 143):
+- AB1_rules ~ baseline (0 unsafe): the rule layer alone carries almost all Sentinel effectiveness.
+- AB1_anomaly BREAKS SAFETY: 4/380 unsafe (vs 0 all other arms); belief drops 37.9%->10.5%
+  (diff +0.274 CI[+0.216,+0.329]). With rules removed, the anomaly score alone misses command-
+  register forcing; persona fails to engage; real plant driven unsafe. KEY: rules are safety-critical.
+
+AB4 (random death time+signature vs twin-matched, blueprint 146):
+- Deaths 191 vs 78 (rate diff +0.297 CI[+0.232,+0.361]): random death is indiscriminate and
+  mis-signed (F3/F4/F5 not matched F6). Choreographer's twin-timing + matched signature do real work.
+
+AB6 (no DYING: COMPLIANT->DEAD, blueprint 149):
+- NULL in this regime (deaths 73 vs 78, 0 unsafe, indistinguishable from baseline). All 78 baseline
+  deaths fire via "F3 (Watchdog restart)" compliant_max_s path; twin-trip COMPLIANT->DYING->DEAD
+  never exercised by evaluated attackers. Reported honestly as null; DYING state dormant under this
+  attacker set (noted as limitation: scenario coverage does not drive twin reg[9] trip).
+
+Prior ablations done: AB2/AB3 decoy layers; AB5 no-WATCHFUL = H5 comparator. Ablation track COMPLETE.
+Remaining: AT4 LLM drip (~37/80, resumes on Groq quota before Dec 14).
