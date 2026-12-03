@@ -314,3 +314,29 @@ Continuity trade-off: graded mean_cont 0.623 vs AB5 0.956 — graded pays modest
 continuity cost to avoid treating the operator as an attacker; reported together.
 0 unsafe events both conditions. Files: results/h5_graded.jsonl, results/h5_ab5.jsonl.
 Holm m=5 (H1,H2,H3,H4,H5) pending H3; H1/H4/H5 raw p all < α/5=0.01, survive regardless.
+
+## 2026-12-03 — H3 (reference-dependent detectability): NOT supported (pre-registered negative, R1)
+Twin detectability measured as Delta|acc-0.5| (det_attack - det_normal); H3 predicted <0.
+Result is strongly POSITIVE across all detectors — the reverse of the prediction.
+Real plant = B0 (no-defence) monitor; normal=pre-first_write, attack=post-first_write.
+Decoy = POSSUM / B9 monitor, same window definition. 25-pt physics windows (reg0-9),
+standardized by B0_normal; 1 window/episode (session-level bootstrap).
+
+POSSUM: MiniRocket delta=+0.315 CI[+0.270,+0.363]; GRU delta=+0.363 CI[+0.306,+0.414].
+  acc_normal ~0.49-0.66 (near chance at baseline), acc_attack ~0.90 (highly detectable).
+B9:     MiniRocket delta=+0.370 CI[+0.311,+0.430]; GRU delta=+0.404 CI[+0.367,+0.434].
+
+Finding: the command-conditioned twin is near-indistinguishable from the real plant under
+NORMAL operation but highly distinguishable UNDER ATTACK — it diverges most exactly when a
+physics-checking adversary observes. Independently corroborates AT3 (online Bayesian checker):
+envelope clip that guarantees normal-data plausibility cannot reproduce out-of-envelope
+attack excursions. B9 (plain normal-window replay) is slightly MORE reference-dependent than
+the twin, so command-conditioning does not worsen attack-time detectability.
+
+Detectors: MiniRocket + GRU discriminator (both blueprint-named), proper bootstrap CIs.
+SimProcess (3rd named detector, Donadel et al., vendored commit 7533f59) requires
+tsfresh->numba->llvmlite which does not build in any local conda env; reported as an
+environment limitation, not run on POSSUM data. Finding robust across two independent detectors.
+Reported per R1: a negative result is reported. Outside/within Holm: H3 is a Holm-family member;
+direction and significance firm, Holm m=5 finalizes across H1-H5.
+Files: src... (inline scripts), results/stats_h3.json, results/h3_windows.npz.

@@ -1,0 +1,60 @@
+{
+  "POSSUM": {
+    "minirocket": {
+      "delta_mean": 0.315,
+      "ci95": [
+        0.27,
+        0.363
+      ],
+      "h3_supported": false
+    },
+    "gru": {
+      "acc_normal": 0.488,
+      "det_normal": 0.012,
+      "acc_attack": 0.898,
+      "det_attack": 0.398,
+      "delta_mean": 0.363,
+      "ci95": [
+        0.306,
+        0.414
+      ],
+      "h3_supported": false
+    }
+  },
+  "B9": {
+    "minirocket": {
+      "delta_mean": 0.37,
+      "ci95": [
+        0.311,
+        0.43
+      ],
+      "h3_supported": false
+    },
+    "gru": {
+      "acc_normal": 0.483,
+      "det_normal": 0.017,
+      "acc_attack": 0.905,
+      "det_attack": 0.405,
+      "delta_mean": 0.404,
+      "ci95": [
+        0.367,
+        0.434
+      ],
+      "h3_supported": false
+    }
+  },
+  "_meta": {
+    "hypothesis": "H3 reference-dependent detectability",
+    "metric": "Delta |acc-0.5| = det_attack - det_normal; H3 predicts <0 (attack-ref less detectable)",
+    "result": "NOT SUPPORTED (pre-registered negative, R1). Delta strongly POSITIVE: twin near-indistinguishable at baseline, highly detectable under attack.",
+    "detectors_run": [
+      "MiniRocket (dependency-light, 84 kernels + ridge)",
+      "GRU discriminator (1-layer h32, torch)"
+    ],
+    "detector_not_run": "SimProcess (Donadel et al., vendored 7533f59): requires tsfresh->numba->llvmlite, unbuildable in all local envs; reported as limitation",
+    "corroboration": "Independent offline detectors confirm the online AT3 Bayesian physics-checker finding: envelope-clipped twin diverges from real plant exactly under attack conditions",
+    "real_class": "B0 (no-defence) monitor windows = real plant; normal=pre-first_write, attack=post-first_write",
+    "windows": "25-point physics windows (reg0-9), standardized by B0_normal per-channel; 1 window/episode -> session-level bootstrap",
+    "bootstrap": "MiniRocket B=300; GRU B=200; 95% percentile CI"
+  }
+}
