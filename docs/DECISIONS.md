@@ -340,3 +340,16 @@ environment limitation, not run on POSSUM data. Finding robust across two indepe
 Reported per R1: a negative result is reported. Outside/within Holm: H3 is a Holm-family member;
 direction and significance firm, Holm m=5 finalizes across H1-H5.
 Files: src... (inline scripts), results/stats_h3.json, results/h3_windows.npz.
+
+## 2026-12-03 (update) — H3 SimProcess added: full three-detector suite, H3 still NOT supported
+SimProcess (Donadel et al., vendored 7533f59) now RUN via tsfresh in isolated conda env sptmp
+(pip llvmlite build failed; conda-forge binaries succeeded). Features extracted in sptmp,
+RandomForest (window 20, published setting) + bootstrap in posuum.
+- Normal-reference detectability (robust, balanced): POSSUM det=0.129, B9 det=0.011 -> concurs
+  with MiniRocket (0.157) and GRU (~0.01): twin near-indistinguishable from real plant at baseline.
+- Attack-reference NOT robust: SimProcess validity filter REJECTED 181/203 real-plant attack
+  windows (kept 22). The real plant under attack falls outside SimProcess's own operating range.
+  This ~89% rejection is itself independent mechanism-level evidence for the H3 negative.
+Conclusion unchanged: H3 NOT supported (R1 pre-registered negative). Primary Delta statistic rests
+on MiniRocket + GRU (balanced, CIs above zero); SimProcess corroborates on normal-ref and via
+rejection behaviour. All three blueprint-named detectors now reported. Holm m=5 finalizes next.

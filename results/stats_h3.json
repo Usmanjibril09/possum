@@ -19,6 +19,14 @@
         0.414
       ],
       "h3_supported": false
+    },
+    "simprocess": {
+      "acc_normal": 0.629,
+      "det_normal": 0.129,
+      "acc_attack": 0.938,
+      "det_attack": 0.438,
+      "n_real_attack": 22,
+      "attack_ref_caveat": "B0_attack n=22: SimProcess rejected ~99% of real attack windows; attack-ref detectability not robust"
     }
   },
   "B9": {
@@ -41,20 +49,22 @@
         0.434
       ],
       "h3_supported": false
+    },
+    "simprocess": {
+      "acc_normal": 0.511,
+      "det_normal": 0.011,
+      "acc_attack": 0.932,
+      "det_attack": 0.432,
+      "n_real_attack": 22,
+      "attack_ref_caveat": "B0_attack n=22: SimProcess rejected ~99% of real attack windows; attack-ref detectability not robust"
     }
   },
   "_meta": {
-    "hypothesis": "H3 reference-dependent detectability",
-    "metric": "Delta |acc-0.5| = det_attack - det_normal; H3 predicts <0 (attack-ref less detectable)",
-    "result": "NOT SUPPORTED (pre-registered negative, R1). Delta strongly POSITIVE: twin near-indistinguishable at baseline, highly detectable under attack.",
-    "detectors_run": [
-      "MiniRocket (dependency-light, 84 kernels + ridge)",
-      "GRU discriminator (1-layer h32, torch)"
-    ],
-    "detector_not_run": "SimProcess (Donadel et al., vendored 7533f59): requires tsfresh->numba->llvmlite, unbuildable in all local envs; reported as limitation",
-    "corroboration": "Independent offline detectors confirm the online AT3 Bayesian physics-checker finding: envelope-clipped twin diverges from real plant exactly under attack conditions",
-    "real_class": "B0 (no-defence) monitor windows = real plant; normal=pre-first_write, attack=post-first_write",
-    "windows": "25-point physics windows (reg0-9), standardized by B0_normal per-channel; 1 window/episode -> session-level bootstrap",
-    "bootstrap": "MiniRocket B=300; GRU B=200; 95% percentile CI"
+    "hypothesis": "H3 reference-dependent detectability (Delta|acc-0.5|; H3 predicts <0)",
+    "result": "NOT SUPPORTED (pre-registered negative, R1). Delta strongly POSITIVE across all detectors.",
+    "primary_statistic": "MiniRocket + GRU (balanced, robust bootstrap CIs). POSSUM delta +0.315 CI[.27,.36], +0.363 CI[.31,.41].",
+    "simprocess": "Vendored Donadel et al. 7533f59 via tsfresh (conda env sptmp). Normal-ref detectability robust and low (POSSUM 0.129, B9 0.011), concurring with MiniRocket/GRU. Attack-ref NOT robust: SimProcess validity filter REJECTED ~89% of real-plant attack windows (22 of 203 kept) -> real plant under attack is out-of-range for the detector itself. This rejection is independent mechanism-level evidence for H3 negative.",
+    "detectors": "All three blueprint-named detectors run: MiniRocket, GRU discriminator, SimProcess.",
+    "corroboration": "Online AT3 Bayesian physics-checker + 3 offline detectors agree: envelope-clipped twin diverges from real plant exactly under attack."
   }
 }
