@@ -1,5 +1,10 @@
 # POSSUM — Research Blueprint
-Process-preserving Overt Shutdown Simulation Under Malicious control
+**Approved manuscript title:** POSSUM: Overt Shutdown Simulation for Safe, Sustained Deception of Attackers on Live Industrial Controllers
+
+Original project-name expansion: Process-preserving Overt Shutdown Simulation Under Malicious control.
+Use the approved manuscript title verbatim on the title page and in PDF metadata. The
+gateway experiments use a live software PLC loop in a simulated boiler testbed.
+See `DECISIONS.md` for the dated manuscript and analysis status.
 Version 0.1 (draft). Frozen as protocol v1.0 at milestone M4 (Protocol frozen), before any held-out data is opened.
 Target: IEEE Q1 journal (TII / TIFS / TDSC / IoT-J).
 
@@ -210,3 +215,43 @@ R6 Overlap with prior paper → cite it as prior work and keep the method summar
 - Fixed seeds. SHA-256 manifest for every stage output, verified before scoring.
 - Append-only docs/DECISIONS.md. Git tags at M4 (Protocol frozen) and at submission.
 - Public release of code, configs, protocol, decision log, failure-trace library and figure scripts.
+
+## Evaluation design (tables)
+
+### Tab III — Baselines and method codes
+| Code | Description |
+|------|-------------|
+| B0 | No defence (attack reaches the PLC) |
+| B1 | Detect-and-block (Sentinel drops malicious writes; attacker sees exception 0x01) |
+| B2 | Tarpit (LaBrea-style progressive response delay) |
+| B3 | Static honeypot redirect (Conpot-style low-interaction decoy) |
+| B4 | Physics-aware honeypot redirect (HoneyICS-style high-interaction decoy) |
+| B6 | DRL deception orchestration (D3O-IIoT port) |
+| B7 | Naive death persona (closes TCP connection, refuses new ones) |
+| B8 | Static fault persona (fixed exception 0x04, no compliance phase) |
+| B9 | Replay compliance persona (reads from recorded normal window, then death signature) |
+| POSSUM | This work |
+
+B5 (LLM-emulated persona, LLMPot-style) is defined in the design but not included in the evaluated modes.
+
+### Tab IV — Scenarios (ATT&CK for ICS mapping)
+| Code | Name | Technique | Target | Effect |
+|------|------|-----------|--------|--------|
+| S1 | Setpoint manipulation | T0836 | LEVEL_SP | overflow |
+| S2 | Actuator forcing | T0855 | FCV_D | overflow |
+| S3 | Control takeover | T0831 | PCV_D, FCV_D, LCV_D | overpressure |
+| S4 | Logic overwrite | T0843 | PRESS_SP | overpressure |
+| S5 | Forced restart/shutdown | T0816 | ALARM | outage |
+
+### Tab V — Evaluation coverage and configuration
+| Item | Value |
+|------|-------|
+| Modes | B0, B1, B2, B3, B4, B6, B7, B8, B9, POSSUM (10) |
+| Attackers | AT1 (scripted probe), AT2 (register flood), AT3 (Bayesian physics-checker), AT5 (stealthy drift); AT4 (LLM-driven) evaluated as a separate family |
+| Episodes per mode | 100 each for AT1–AT3, 80 for AT5 (380 per mode) |
+| Scenarios | S1–S5 |
+| Seeds | 3, 4 (held-out test) |
+| Variants | 0–9 |
+| Episode length | 900 s |
+| Regimes | 5 (held-out regime 4) |
+| H3 detectors | MiniRocket, GRU, SimProcess |

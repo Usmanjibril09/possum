@@ -408,3 +408,59 @@ AB6 (no DYING: COMPLIANT->DEAD, blueprint 149):
 
 Prior ablations done: AB2/AB3 decoy layers; AB5 no-WATCHFUL = H5 comparator. Ablation track COMPLETE.
 Remaining: AT4 LLM drip (~37/80, resumes on Groq quota before Dec 14).
+
+## 2026-12-07 — Amendment 1 audit and ten-slot sensitivity report (post-result)
+
+- The completed Full-layer grouped H3 evaluations are recorded in
+  results/stats_h3_d2_grouped.json and results/stats_h3_d4_grouped.json.
+  Retain the detector-specific intervals as descriptive evidence. The grouped
+  outputs do not save directional p-values or held-out predictions, and the
+  frozen documents do not designate one detector or a detector-combination rule
+  to produce each plant's directional p-value. The summary-ridge proxy is
+  distinct from the published SimProcess application.
+- The archived H2 analysis uses 360 qualifying failure-library runs from
+  repeats 0--29. Only 120 qualifying runs are in the protocol's repeats 20--29.
+  The archived intervals do not supply directional p-values and the archived
+  cross-validation does not hold out the prescribed repeat set. Keep the
+  existing figure and AUCs explicitly descriptive. A post-result held-out
+  sensitivity analysis (src/reanalyse_h2.py, results/stats_h2_heldout.json)
+  uses genuine repeats 0–19 versus 20–29 and matched AT5 seeds 3 versus 4.
+  Directional bootstrap p-values are 0.1032 against B7 and 0.0452 against B8.
+  The newly specified shared detector and synthetic split keep these results
+  outside the confirmatory family.
+- H4 sensitivity: use a joint rule requiring improvement on both continuity
+  channels. Recompute the component signed-rank tails at the recorded 0.001
+  precision with average ranks for ties and zero differences dropped. These
+  tails assume exchangeability of the signs of the nonzero paired differences.
+  The joint p-value is the larger component p-value. This joint rule is recorded
+  after results and does not amend the frozen protocol retroactively.
+- H5: keep the paired false-escalation test and exposure summaries descriptive
+  relative to the protocol's time-cost endpoint. The recorded write fields
+  do not identify exact durations attributable to blocked or diverted writes.
+- Run python3 src/run_amendment1.py --h4-both for the current sensitivity report.
+  The ten slots are retained. Missing comparisons remain null; assigning them
+  p=1 is used only to compute conservative adjusted bounds for available tests.
+  The final ten-test family is incomplete. The archived nine-slot report is
+  preserved for provenance and is not the Amendment 1 final analysis.
+
+## 2026-12-07 — Approved title and manuscript status
+
+- Approved manuscript title (verbatim): **POSSUM: Overt Shutdown Simulation for Safe, Sustained Deception of Attackers on Live Industrial Controllers**.
+  Use it in `main.tex` and its PDF metadata. The earlier project-name
+  expansion is historical. The live gateway evaluation uses a software PLC
+  and simulated boiler. D2 (HAI) and D4 (QAPPD) extend offline detectability
+  only.
+- Handoff is the switch in request routing to the snapshot-conditioned twin.
+  Shadow mode is the continued PLC control loop while the twin serves diverted
+  traffic. Figure 1 names shadow mode in the PLC zone. Edit
+  `possum_system_architecture.tex` and regenerate the standalone diagram PDF
+  used by `main.tex`. The current manuscript compiles at 14 pages against a
+  13-page target.
+- The grouped D2/D4 evaluations are complete. The H3 rerun adds detector-level
+  centered-bootstrap sensitivity outputs and retains inputs for reanalysis.
+  At this check, 0 of the three expected result files contained the new
+  sensitivity field. Keep the Holm decision marked in red while the family
+  inputs are unresolved. The H2 held-out analysis is post-result and the H5
+  false-escalation outcome is separate from the planned time-cost endpoint.
+- AT4 has 71/80 valid logged episodes at this check. Keep the AT4 text and
+  figure marked in red until the complete matched grid can be scored and plotted.

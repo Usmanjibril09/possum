@@ -1,0 +1,109 @@
+{
+  "m": 10,
+  "alpha": 0.05,
+  "status": "complete",
+  "pending": [],
+  "note": "Conservative column assigns p=1 to pending tests for sensitivity only; it is not a final test result.",
+  "h4_rule": "both endpoints must improve; maximum component p",
+  "h4_components": {
+    "continuity_level": {
+      "n_pairs": 380,
+      "raw_p_one_sided": 1.3303458126547568e-60,
+      "nonzero_pairs": 253,
+      "positive_rank_sum": 31629.5
+    },
+    "continuity_press": {
+      "n_pairs": 380,
+      "raw_p_one_sided": 4.089799008354232e-28,
+      "nonzero_pairs": 150,
+      "positive_rank_sum": 10733.0
+    }
+  },
+  "h4_provenance": "Post-result sensitivity analysis at recorded 0.001 resolution; assumes sign-exchangeable pairs.",
+  "h3_external": {
+    "D2": {
+      "plant": "D2",
+      "twin": "Consistent Decoy C1 Full, frozen weights",
+      "layers": "saved parameters",
+      "window": "W+H=360, stride=180, detector steps=25",
+      "smoke": false,
+      "n_boot": 200,
+      "normal_windows": 1165,
+      "attack_windows": 15,
+      "normal_groups": 86,
+      "attack_groups": 6,
+      "split": "Grouped out-of-fold predictions; complete attack segments and disjoint normal blocks",
+      "interval": "Bootstrap of held-out prediction counts by group; requires at least five per reference",
+      "statistical_detector": "Summary-statistics ridge proxy; distinct from published SimProcess",
+      "amendment": "PROTOCOL_v1.0_amendment1 m=8->10; D2/D4 H3 only"
+    },
+    "D4": {
+      "plant": "D4",
+      "twin": "Consistent Decoy C1 Full, frozen weights",
+      "layers": "companion training-only fit (older export lacks motor bands)",
+      "window": "W+H=600, stride=300, detector steps=25",
+      "smoke": false,
+      "n_boot": 200,
+      "normal_windows": 4867,
+      "attack_windows": 100,
+      "normal_groups": 287,
+      "attack_groups": 28,
+      "split": "Grouped out-of-fold predictions; complete attack segments and disjoint normal blocks",
+      "interval": "Bootstrap of held-out prediction counts by group; requires at least five per reference",
+      "statistical_detector": "Summary-statistics ridge proxy; distinct from published SimProcess",
+      "amendment": "PROTOCOL_v1.0_amendment1 m=8->10; D2/D4 H3 only"
+    }
+  },
+  "comparisons": {
+    "H1_B1": {
+      "raw_p": 2.18446610311222e-05,
+      "holm_p": 0.0001747572882489776,
+      "conservative_holm_p": 0.0001747572882489776
+    },
+    "H1_B4": {
+      "raw_p": 1.0,
+      "holm_p": 1.0,
+      "conservative_holm_p": 1.0
+    },
+    "H1_B6": {
+      "raw_p": 2.18446610311222e-05,
+      "holm_p": 0.0001747572882489776,
+      "conservative_holm_p": 0.0001747572882489776
+    },
+    "H2_B7": {
+      "raw_p": 1.0,
+      "holm_p": 1.0,
+      "conservative_holm_p": 1.0
+    },
+    "H2_B8": {
+      "raw_p": 1.0,
+      "holm_p": 1.0,
+      "conservative_holm_p": 1.0
+    },
+    "H3_D1": {
+      "raw_p": 1.0,
+      "holm_p": 1.0,
+      "conservative_holm_p": 1.0
+    },
+    "H3_D2": {
+      "raw_p": 0.025,
+      "holm_p": 0.15000000000000002,
+      "conservative_holm_p": 0.15000000000000002
+    },
+    "H3_D4": {
+      "raw_p": 0.025,
+      "holm_p": 0.15000000000000002,
+      "conservative_holm_p": 0.15000000000000002
+    },
+    "H5": {
+      "raw_p": 1.776e-15,
+      "holm_p": 1.5984e-14,
+      "conservative_holm_p": 1.5984e-14
+    },
+    "H4": {
+      "raw_p": 4.089799008354232e-28,
+      "holm_p": 4.089799008354232e-27,
+      "conservative_holm_p": 4.089799008354232e-27
+    }
+  }
+}

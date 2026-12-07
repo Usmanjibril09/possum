@@ -1,0 +1,63 @@
+{
+  "source": "results/episodes_test_final.jsonl",
+  "n_rows": 3800,
+  "note": "Provisional raw p-values. H2/H3/H5 not yet computed. Holm (m=5) deferred.",
+  "H1": {
+    "B1": {
+      "n_pairs": 380,
+      "possum_rate": 0.1474,
+      "comparator_rate": 0.0526,
+      "b_possum_better": 56,
+      "c_comparator_better": 20,
+      "both": 0,
+      "neither": 304,
+      "raw_p_one_sided": 2.18446610311222e-05,
+      "direction": "POSSUM higher"
+    },
+    "B4": {
+      "n_pairs": 380,
+      "possum_rate": 0.1474,
+      "comparator_rate": 0.7816,
+      "b_possum_better": 0,
+      "c_comparator_better": 241,
+      "both": 56,
+      "neither": 83,
+      "raw_p_one_sided": 1.0,
+      "direction": "comparator higher"
+    },
+    "B6": {
+      "n_pairs": 380,
+      "possum_rate": 0.1474,
+      "comparator_rate": 0.0526,
+      "b_possum_better": 56,
+      "c_comparator_better": 20,
+      "both": 0,
+      "neither": 304,
+      "raw_p_one_sided": 2.18446610311222e-05,
+      "direction": "POSSUM higher"
+    }
+  },
+  "H4": {
+    "continuity_level": {
+      "n_pairs": 380,
+      "possum_mean": 0.9583,
+      "b0_mean": 0.7542,
+      "W_pos": 31635.5,
+      "n_nonzero": 253,
+      "raw_p_one_sided": 4.954827761815145e-41
+    },
+    "continuity_press": {
+      "n_pairs": 380,
+      "possum_mean": 0.9685,
+      "b0_mean": 0.9051,
+      "W_pos": 10730.0,
+      "n_nonzero": 150,
+      "raw_p_one_sided": 9.732786357996766e-22
+    },
+    "safety_violations": {
+      "possum_unsafe_episodes": 0,
+      "b0_unsafe_episodes": 4,
+      "n": 380
+    }
+  }
+}

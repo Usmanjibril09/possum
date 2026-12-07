@@ -1,0 +1,31 @@
+{
+  "status": "post-result held-out check",
+  "genuine_train_runs": 240,
+  "genuine_test_runs": 120,
+  "synthetic_train_cases_per_method": 18,
+  "synthetic_test_cases_per_method": 20,
+  "analysis": "Shared detector; genuine repeats 0\u201319 vs 20\u201329; matched AT5 seed 3 vs 4. Bootstrap resamples paired cases and genuine runs with detector fixed.",
+  "auc": {
+    "POSSUM": 0.9770833333333333,
+    "B7": 0.985,
+    "B8": 1.0
+  },
+  "comparisons": {
+    "B7": {
+      "delta_auc": -0.007916666666666667,
+      "ci95": [
+        -0.0225,
+        0.0008333333333333334
+      ],
+      "directional_p_centered_bootstrap": 0.10318968103189681
+    },
+    "B8": {
+      "delta_auc": -0.022916666666666665,
+      "ci95": [
+        -0.05,
+        -0.002916666666666667
+      ],
+      "directional_p_centered_bootstrap": 0.0451954804519548
+    }
+  }
+}

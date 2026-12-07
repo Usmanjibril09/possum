@@ -1,19 +1,23 @@
-.venv/
-
-/posuum/
-posuum/
-data/
-traces/
+# heavy artifacts — reproduced, not shipped
+results/*.jsonl
+results/*.npz
+results/twin/**
+results/phase*/**
+external/*/data/**
+external/*/results/**
+*.pt
+*.ckpt
+logs/
 __pycache__/
-external/
-external/
-results/twin/**/ckpt.pt
-logs/*.txt
-logs/*.jsonl
-logs/*.log
-logs/*.csv
-
-# per-patch backups
-src/*.bak_*
-configs/*.bak_*
-docs/*.bak_*
+*.pyc
+.DS_Store
+*.tmp
+# keep manifests and small stats
+!results/stats_*.json
+!docs/manifests/**
+# editing backups — never commit
+*.bak_*
+*.bak
+results/h3-before-rerun.*/
+results/*_smoke.json
+results/*_prelim.json

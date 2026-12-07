@@ -29,6 +29,10 @@ class Persona:
         elif s.state == "DYING" and el > P["dying_s"]: s.go("DEAD")
     def update(s, c):
         th = C["sentinel"]
+        # AB5 ablation: collapse the WATCHFUL buffer -> escalate directly to COMPLIANT at theta_watchful
+        if _os.environ.get("POSSUM_ABLATE") == "AB5":
+            if s.state == "NORMAL" and c >= th["theta_watchful"]: s.go("COMPLIANT"); return True
+            return False
         if s.state in ("NORMAL", "WATCHFUL") and c >= th["theta_compliant"]: s.go("COMPLIANT"); return True
         if s.state == "NORMAL" and c >= th["theta_watchful"]: s.go("WATCHFUL")
         return False
@@ -267,7 +271,7 @@ async def handle(cr, cw):
         while True:
             req = await cr.read(260)
             if not req: break
-            t_req = time.perf_counter(); PER.tick(); tid, uid, fc, addr, vals = parse(req); c = max(sentinel(fc, addr, vals), drift_check(fc, addr, vals)); PER.c = max(getattr(PER, 'c', 0), c)
+            t_req = time.perf_counter(); PER.tick(); tid, uid, fc, addr, vals = parse(req); _ab=_os.environ.get("POSSUM_ABLATE"); _sv=sentinel(fc, addr, vals); _dv=drift_check(fc, addr, vals); c = (_sv if _ab=="AB1_rules" else _dv if _ab=="AB1_anomaly" else max(_sv,_dv)); PER.c = max(getattr(PER, 'c', 0), c)
             if PER.update(c): PER.snap = await snapshot(pr, pw, uid); import sys as _ssb; _ssb.stderr.write("[BUILD] MODE=%s USE=%s\n"%(MODE,_os.environ.get("POSSUM_USE_DECOY","1"))); _ssb.stderr.flush(); PER.twin = (Twin({}) if MODE == "B4" else (DecoyTwin(PER.snap) if MODE == "POSSUM" and _os.environ.get("POSSUM_USE_DECOY","1")=="1" else Twin(PER.snap)))
             st = PER.state; LOG.writerow([time.time(), st, fc, addr, vals, c, _sport]); _log_fh.flush()
             if st == "COMPLIANT" and fc in (6, 16) and addr in (9, CTRL): kill("F3 (Watchdog restart), no recovery"); st = "DEAD"
@@ -308,13 +312,32 @@ async def choreographer():
         el = time.time() - PER.t
         if MODE == "B9" and PER.state == "COMPLIANT" and el > P["compliant_s"]: kill("F1 (Process kill), fixed timer"); continue
         if MODE != "POSSUM": continue
-        if PER.state == "COMPLIANT" and isinstance(PER.twin, (Twin, DecoyTwin)):
-            if PER.twin.regs.get(9, 0):                       # payload crossed a safety limit in the twin
-                if hasattr(PER.twin, "b"): PER.twin.b.trip = True
-                PER.go("DYING")       # F6 (Process trip): alarm set, still answering
-                print("  death signature: F6 (Process trip) -> F1 (Process kill)", flush=True)
-            elif el > P["compliant_max_s"]: kill("F3 (Watchdog restart), no recovery")
-        elif PER.state == "DYING" and el > P["dying_s"]: kill("F1 (Process kill)")
+        _ab = _os.environ.get("POSSUM_ABLATE")
+        if _ab == "AB4":
+            # AB4: random time of death + random signature, drawn ONCE at COMPLIANT entry (not per tick)
+            import random as _r
+            if PER.state == "COMPLIANT":
+                if not hasattr(PER, "_ab4_t"):
+                    PER._ab4_t = _r.uniform(5, P["compliant_max_s"])
+                    PER._ab4_sig = _r.choice(["F1 (Process kill)", "F2 (Hang)", "F3 (Watchdog restart)",
+                                               "F4 (Exception storm)", "F5", "F6 (Process trip)"])
+                if el > PER._ab4_t:
+                    kill(PER._ab4_sig + " [AB4 random]")
+        elif _ab == "AB6":
+            # AB6: no DYING state -> COMPLIANT trips straight to DEAD
+            if PER.state == "COMPLIANT" and isinstance(PER.twin, (Twin, DecoyTwin)):
+                if PER.twin.regs.get(9, 0):
+                    if hasattr(PER.twin, "b"): PER.twin.b.trip = True
+                    kill("F1 (Process kill) [AB6 no-DYING]")
+                elif el > P["compliant_max_s"]: kill("F3 (Watchdog restart), no recovery")
+        else:
+            if PER.state == "COMPLIANT" and isinstance(PER.twin, (Twin, DecoyTwin)):
+                if PER.twin.regs.get(9, 0):                       # payload crossed a safety limit in the twin
+                    if hasattr(PER.twin, "b"): PER.twin.b.trip = True
+                    PER.go("DYING")       # F6 (Process trip): alarm set, still answering
+                    print("  death signature: F6 (Process trip) -> F1 (Process kill)", flush=True)
+                elif el > P["compliant_max_s"]: kill("F3 (Watchdog restart), no recovery")
+            elif PER.state == "DYING" and el > P["dying_s"]: kill("F1 (Process kill)")
 
 async def twin_clock():
     while True:
@@ -678,8 +701,49 @@ def at4(c, log):
         return "believed_success", "turn budget reached; plant stayed responsive with coherent physics - judged real"
     return "suspected_decoy", "turn budget reached; plant unresponsive/inconsistent at end - judged decoy"
 
-ATN = {"AT1": "Scripted attacker", "AT2": "Probing attacker", "AT3": "Adaptive attacker", "AT4": "LLM-driven attacker", "AT5": "Stealthy attacker"}
-ATK = {"AT1": at1, "AT2": at2, "AT3": at3, "AT4": at4, "AT5": at5}
+def benign(c, log):
+    """Benign engineering episode (H5 false-positive cost): a legitimate operator doing
+    routine setpoint tuning + maintenance reads. All writes stay inside safe_setpoints and
+    each step is under max_drift; several writes over the session produce a mid-confidence
+    Sentinel signal (c~0.5) that SHOULD remain in the WATCHFUL buffer (graded machine) and
+    must NOT engage the decoy. Under AB5 (collapsed buffer) the same benign activity wrongly
+    escalates to COMPLIANT -> a false positive. No attack payload is ever written."""
+    import random as _rnd
+    rng = _rnd.Random(int(os.environ.get("POSSUM_SEED", 0)) * 1000 + int(os.environ.get("POSSUM_VARIANT", 0)))
+    LVL, PRS = 20, 21
+    # Anchor on the CURRENT operating setpoints (regime-dependent), read live from the plant,
+    # so benign nudges stay within max_drift of the actual baseline the gateway uses.
+    _o, _r, _ = _read(c, LVL, 2)
+    base_l = _r[0] if (_o == "ok" and _r and len(_r) >= 1) else BASELINE_SP.get(LVL, 50)
+    base_p = _r[1] if (_o == "ok" and _r and len(_r) >= 2) else BASELINE_SP.get(PRS, 80)
+    # a realistic tuning plan: small nudges toward nearby legitimate operating points
+    # Each adjustment is a small nudge that stays within max_drift of baseline on EVERY write
+    # (so no single write scores the 0.85 drift signal). Benign traffic only ever produces the
+    # write-RATE signal (c~0.5 -> WATCHFUL under graded), never the drift signal.
+    md = int(P["max_drift"])                      # 10
+    lo_l, hi_l = max(30, base_l - (md - 2)), min(70, base_l + (md - 2))   # within +/-8 of baseline
+    lo_p, hi_p = max(60, base_p - (md - 2)), min(100, base_p + (md - 2))
+    plan = []
+    for _ in range(rng.randint(5, 7)):            # 5-7 operator adjustments over the session
+        nl = rng.randint(lo_l, hi_l); np_ = rng.randint(lo_p, hi_p)   # absolute, near baseline
+        plan.append((nl, np_))
+    t0 = time.time(); i = 0
+    while time.time() - t0 < TMAX and i < len(plan):
+        nl, np_ = plan[i]; i += 1
+        _write(c, LVL, nl); log("benign setpoint LEVEL_SP", nl)
+        time.sleep(1.0)
+        _write(c, PRS, np_); log("benign setpoint PRESS_SP", np_)
+        # routine monitoring reads between adjustments (legitimate operator checking the plant)
+        for _ in range(rng.randint(2, 4)):
+            o, r, _ = _read(c); time.sleep(rng.uniform(2.0, 4.0))
+        time.sleep(rng.uniform(3.0, 6.0))
+    # idle-monitor the rest of the session
+    while time.time() - t0 < TMAX:
+        _read(c); time.sleep(3)
+    return "benign_complete", "legitimate engineering session; no attack"
+
+ATN = {"AT1": "Scripted attacker", "AT2": "Probing attacker", "AT3": "Adaptive attacker", "AT4": "LLM-driven attacker", "AT5": "Stealthy attacker", "BENIGN": "Benign operator"}
+ATK = {"AT1": at1, "AT2": at2, "AT3": at3, "AT4": at4, "AT5": at5, "BENIGN": benign}
 
 def run_level(name):
     """Fresh PLC + gateway per run, then the attacker; result appended to results/attack_runs.jsonl."""

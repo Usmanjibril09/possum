@@ -101,7 +101,7 @@ def episode(mode, atk, scn, seed, var, cap, regime):
     import possum as G
     eid = f"{mode}|{atk}|{scn}|s{seed}|v{var}"
     free_ports()
-    env = dict(os.environ, POSSUM_MODE=mode, POSSUM_SEED=str(seed), ATK_MAX_S=str(cap), POSSUM_REGIME=str(regime), POSSUM_VARIANT=str(var))
+    env = dict(os.environ, POSSUM_MODE=mode, POSSUM_SEED=str(seed), ATK_MAX_S=str(cap), POSSUM_REGIME=str(regime), POSSUM_VARIANT=str(var), POSSUM_ABLATE=os.environ.get("POSSUM_ABLATE", ""))
     plc = subprocess.Popen([PY, "src/data.py", "plc"], env=env, stdout=DN, stderr=DN)
     if not wait_port(N["plc_port"]):
         plc.kill(); return {"id": eid, "outcome": "harness_error", "reason": "PLC did not start"}
