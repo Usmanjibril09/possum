@@ -14,14 +14,14 @@ BW=0.22
 
 det=[np.mean([r.get('attacker_outcome')=='suspected_decoy' for r in at3(D[l])]) for l in labs]
 x=np.arange(len(labs))
-bars=ax[0].bar(x, det, width=BW*1.3); F.color_bars(bars)
+bars=ax[0].bar(x, det, width=F.SINGLE_BAR_W); F.color_bars(bars)
 ax[0].set_xticks(x); ax[0].set_xticklabels(labs); ax[0].set_ylim(0,1.05)
 ax[0].set_ylabel('AT3 decoy-detection rate')
 for i,v in enumerate(det): ax[0].text(i, v+0.02, f'{v:.2f}', ha='center', fontsize=F.FS_ANNOT)
 F.panel_tag(ax[0],'a','Detectability by variant')
 
 uns=[sum(1 for r in D[l] if (r.get('unsafe_s') or 0)>0) for l in labs]
-bars=ax[1].bar(x, uns, width=BW*1.3); F.color_bars(bars)
+bars=ax[1].bar(x, uns, width=F.SINGLE_BAR_W); F.color_bars(bars)
 ax[1].set_xticks(x); ax[1].set_xticklabels(labs)
 ax[1].set_ylabel('Unsafe episodes')
 ymax=max(uns+[1]); ax[1].set_ylim(0, ymax+1)

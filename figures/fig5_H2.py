@@ -28,7 +28,7 @@ BW=0.22
 
 # (a) disengagement mode
 X=[0,0.5]; vals=[len(P_alive), len(P_dead)]
-bars=ax[0].bar(X, vals, width=BW); F.color_bars(bars)
+bars=ax[0].bar(X, vals, width=F.SINGLE_BAR_W * (X[1] - X[0])); F.color_bars(bars)
 ax[0].set_xticks(X); ax[0].set_xticklabels(['Sustained\n(ALIVE)','Choreographed\n(DEAD)']); ax[0].set_xlim(-0.4,0.9)
 ax[0].set_ylabel('POSSUM episodes')
 for x,v in zip(X,vals): ax[0].text(x, v+2, str(v), ha='center', fontsize=F.FS_ANNOT)
@@ -41,7 +41,7 @@ atk_dead=Counter(r.get('attacker') for r in P_dead)
 atks=sorted(set(r.get('attacker') for r in P))
 cv=[atk_dead.get(a,0) for a in atks]
 x=np.arange(len(atks))
-bars=ax[1].bar(x, cv, width=BW*1.3); F.color_bars(bars)
+bars=ax[1].bar(x, cv, width=F.SINGLE_BAR_W); F.color_bars(bars)
 ax[1].set_xticks(x); ax[1].set_xticklabels(atks)
 ax[1].set_ylabel('DEAD episodes')
 for i,v in enumerate(cv): ax[1].text(i, v+0.5, str(v), ha='center', fontsize=F.FS_ANNOT)

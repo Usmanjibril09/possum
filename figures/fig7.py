@@ -23,7 +23,7 @@ BW=0.22
 x=np.arange(len(order)); w=BW*1.5
 
 bv=[belief(groups[a]) for a in order]
-bars=ax[0].bar(x, bv, width=w); F.color_bars(bars)
+bars=ax[0].bar(x, bv, width=F.SINGLE_BAR_W); F.color_bars(bars)
 ax[0].set_xticks(x); ax[0].set_xticklabels(order, rotation=30, ha='right')
 ax[0].set_ylim(0, max(bv)*1.25)
 ax[0].set_ylabel('Belief rate')
@@ -31,14 +31,14 @@ for i,v in enumerate(bv): ax[0].text(i, v+max(bv)*0.02, f'{v:.2f}', ha='center',
 F.panel_tag(ax[0],'a','Attacker belief')
 
 uv=[unsafe(groups[a]) for a in order]
-bars=ax[1].bar(x, uv, width=w); F.color_bars(bars)
+bars=ax[1].bar(x, uv, width=F.SINGLE_BAR_W); F.color_bars(bars)
 ax[1].set_xticks(x); ax[1].set_xticklabels(order, rotation=30, ha='right')
 ax[1].set_ylabel('Unsafe episodes'); ax[1].set_ylim(0, max(uv+[1])+1)
 for i,v in enumerate(uv): ax[1].text(i, v+0.05, str(v), ha='center', fontsize=F.FS_ANNOT)
 F.panel_tag(ax[1],'b','Safety violations')
 
 dv=[deaths(groups[a]) for a in order]
-bars=ax[2].bar(x, dv, width=w); F.color_bars(bars)
+bars=ax[2].bar(x, dv, width=F.SINGLE_BAR_W); F.color_bars(bars)
 ax[2].set_xticks(x); ax[2].set_xticklabels(order, rotation=30, ha='right')
 ax[2].set_ylabel('Death episodes'); ax[2].set_ylim(0, max(dv+[1])*1.18)
 for i,v in enumerate(dv): ax[2].text(i, v+max(dv)*0.02, str(v), ha='center', fontsize=F.FS_ANNOT)

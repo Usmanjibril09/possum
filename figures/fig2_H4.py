@@ -12,14 +12,14 @@ fig, ax = F.fig4(width=F.TEXTW)
 BW=0.35; X=[0,0.6]
 
 m=[pl.mean(), bl.mean()]
-bars=ax[0].bar(X, m, width=BW); F.color_bars(bars)
+bars=ax[0].bar(X, m, width=F.SINGLE_BAR_W * (X[1] - X[0])); F.color_bars(bars)
 ax[0].set_xticks(X); ax[0].set_xticklabels(['POSSUM','B0']); ax[0].set_xlim(-0.5,1.1)
 ax[0].set_ylabel('Continuity (level)'); ax[0].set_ylim(0,1.05)
 for x,v in zip(X,m): ax[0].text(x, v+0.02, f'{v:.3f}', ha='center', fontsize=F.FS_ANNOT)
 F.panel_tag(ax[0],'a','Level continuity')
 
 m=[pp.mean(), bp.mean()]
-bars=ax[1].bar(X, m, width=BW); F.color_bars(bars)
+bars=ax[1].bar(X, m, width=F.SINGLE_BAR_W * (X[1] - X[0])); F.color_bars(bars)
 ax[1].set_xticks(X); ax[1].set_xticklabels(['POSSUM','B0']); ax[1].set_xlim(-0.5,1.1)
 ax[1].set_ylabel('Continuity (press)'); ax[1].set_ylim(0,1.05)
 for x,v in zip(X,m): ax[1].text(x, v+0.02, f'{v:.3f}', ha='center', fontsize=F.FS_ANNOT)
@@ -34,7 +34,7 @@ F.panel_tag(ax[2],'c','Per-episode spread')
 
 pv=sum(1 for r in P if (r.get('unsafe_s') or 0)>0)
 bv=sum(1 for r in B if (r.get('unsafe_s') or 0)>0)
-bars=ax[3].bar(X,[pv,bv],width=BW); F.color_bars(bars)
+bars=ax[3].bar(X,[pv,bv],width=F.SINGLE_BAR_W * (X[1] - X[0])); F.color_bars(bars)
 ax[3].set_xticks(X); ax[3].set_xticklabels(['POSSUM','B0']); ax[3].set_xlim(-0.5,1.1)
 ax[3].set_ylabel('Unsafe episodes')
 ymax=max(pv,bv,1); ax[3].set_ylim(0,ymax+1)

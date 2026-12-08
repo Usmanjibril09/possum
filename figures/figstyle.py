@@ -25,6 +25,7 @@ OKABE = ['#E69F00','#56B4E9','#009E73','#F0E442','#0072B2','#D55E00','#CC79A7','
 HATCHES = ['', '//', '\\\\', 'xx', '..', '++', 'oo', '**']
 
 # ---- bar geometry (thin, not wide, per request) ----
+SINGLE_BAR_W = 0.28    # fraction of spacing between adjacent category centers
 BAR_W = 0.6         # fraction of category slot
 BAR_EDGE = 1.2      # edge line width (keeps bars crisp in grayscale)
 

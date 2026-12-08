@@ -17,14 +17,14 @@ fig, ax = F.fig4(width=F.TEXTW)
 BW=0.22; X=[0,0.5]; LAB=['Graded','AB5']
 
 fp=[np.mean([reached_compliant(r) for r in G]), np.mean([reached_compliant(r) for r in A])]
-bars=ax[0].bar(X, fp, width=BW); F.color_bars(bars)
+bars=ax[0].bar(X, fp, width=F.SINGLE_BAR_W * (X[1] - X[0])); F.color_bars(bars)
 ax[0].set_xticks(X); ax[0].set_xticklabels(LAB); ax[0].set_xlim(-0.4,0.9)
 ax[0].set_ylabel('Benign -> COMPLIANT rate'); ax[0].set_ylim(0,1.05)
 for x,v in zip(X,fp): ax[0].text(x, v+0.02, f'{v:.2f}', ha='center', fontsize=F.FS_ANNOT)
 F.panel_tag(ax[0],'a','False-positive rate')
 
 m=[gl.mean(), al.mean()]
-bars=ax[1].bar(X, m, width=BW); F.color_bars(bars)
+bars=ax[1].bar(X, m, width=F.SINGLE_BAR_W * (X[1] - X[0])); F.color_bars(bars)
 ax[1].set_xticks(X); ax[1].set_xticklabels(LAB); ax[1].set_xlim(-0.4,0.9)
 ax[1].set_ylabel('Continuity (level)'); ax[1].set_ylim(0,1.05)
 for x,v in zip(X,m): ax[1].text(x, v+0.02, f'{v:.3f}', ha='center', fontsize=F.FS_ANNOT)

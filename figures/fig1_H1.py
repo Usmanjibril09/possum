@@ -9,7 +9,7 @@ def sub(m): return [r for r in rows if r.get('mode')==m]
 fig, ax = F.fig4(width=F.TEXTW)
 
 rate=[np.mean([h1(r) for r in sub(m)]) for m in modes]
-bars=ax[0].bar(range(len(modes)), rate, width=F.BAR_W); F.color_bars(bars)
+bars=ax[0].bar(range(len(modes)), rate, width=F.SINGLE_BAR_W); F.color_bars(bars)
 ax[0].set_xticks(range(len(modes))); ax[0].set_xticklabels(modes, rotation=45, ha='right')
 ax[0].set_ylabel('Disengage-with-belief'); ax[0].set_ylim(0,1.05)
 for i,v in enumerate(rate): ax[0].text(i, v+0.02, f'{v:.2f}', ha='center', fontsize=12)
@@ -20,11 +20,16 @@ def paired(m):
     P={key(r):h1(r) for r in sub('POSSUM')}; B={key(r):h1(r) for r in sub(m)}
     ks=set(P)&set(B); return sum(1 for k in ks if P[k] and not B[k]), sum(1 for k in ks if B[k] and not P[k])
 comp=['B1','B4','B6']; bvals=[paired(m)[0] for m in comp]; cvals=[paired(m)[1] for m in comp]
-x=np.arange(len(comp)); w=F.BAR_W/2
-ax[1].bar(x-w/2,bvals,w,color=F.OKABE[2],edgecolor='black',lw=F.BAR_EDGE,hatch='//',label='POSSUM wins')
-ax[1].bar(x+w/2,cvals,w,color=F.OKABE[5],edgecolor='black',lw=F.BAR_EDGE,hatch='\\\\',label='comparator wins')
-ax[1].set_xticks(x); ax[1].set_xticklabels([F.name(m) for m in comp]); ax[1].set_ylabel('Discordant episodes'); ax[1].legend(loc='upper center')
-F.panel_tag(ax[1],'b','Paired McNemar')
+y = np.arange(len(comp))
+ax[1].scatter(bvals, y + .12, color=F.OKABE[2], marker='o', s=85, label='POSSUM only')
+ax[1].scatter(cvals, y - .12, color=F.OKABE[5], marker='s', s=85, label='Comparator only')
+ax[1].set_yticks(y, comp)
+ax[1].invert_yaxis()
+ax[1].set_xlim(-12, 260)
+ax[1].set_xticks(range(0, 251, 50))
+ax[1].set_xlabel('Discordant cases')
+ax[1].legend(loc='center right')
+F.panel_tag(ax[1], 'b', 'Paired success discordance')
 
 believed=[np.mean([r.get('attacker_outcome')=='believed_success' for r in sub(m)]) for m in modes]
 moved=[np.mean([bool(r.get('real_plant_moved') or r.get('real_plant_tripped')) for r in sub(m)]) for m in modes]

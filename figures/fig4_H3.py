@@ -51,9 +51,9 @@ ax.axvspan(xmin, 0, color=F.OKABE[2], alpha=0.06, zorder=0)
 ax.set_xlim(xmin, xmax)
 
 from matplotlib.lines import Line2D
-leg = [Line2D([0],[0],marker='o',color='w',markerfacecolor=F.OKABE[2],markeredgecolor='black',markersize=10,label=r'H3 supported ($\Delta<0$)'),
-       Line2D([0],[0],marker='o',color='w',markerfacecolor=F.OKABE[5],markeredgecolor='black',markersize=10,label=r'H3 not supported (wrong direction)'),
-       Line2D([0],[0],marker='o',color='w',markerfacecolor='#7f7f7f',markeredgecolor='black',markersize=10,label=r'Inconclusive (CI crosses 0)')]
+leg = [Line2D([0],[0],marker='o',color='w',markerfacecolor=F.OKABE[2],markeredgecolor='black',markersize=10,label=r'95% interval below zero'),
+       Line2D([0],[0],marker='o',color='w',markerfacecolor=F.OKABE[5],markeredgecolor='black',markersize=10,label=r'95% interval above zero'),
+       Line2D([0],[0],marker='o',color='w',markerfacecolor='#7f7f7f',markeredgecolor='black',markersize=10,label=r'95% interval crosses zero')]
 ax.legend(handles=leg, loc='lower right', fontsize=F.FS_LEGEND-5, framealpha=0.95)
 
 F.save(fig, 'figures/fig4_H3.pdf')
